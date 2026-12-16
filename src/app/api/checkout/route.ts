@@ -166,7 +166,9 @@ export async function POST(request: Request) {
   }
 
   // Client-supplied tax is ignored — always recompute server-side.
-  const order = buildOrder(body.items);
+  const { getKitMultiplier } = await import("@/lib/kits/settings");
+  const kitMultiplier = await getKitMultiplier();
+  const order = buildOrder(body.items, { kitMultiplier });
   if (!order.ok) {
     return NextResponse.json({ error: order.error }, { status: 400 });
   }

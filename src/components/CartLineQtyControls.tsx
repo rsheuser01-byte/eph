@@ -3,13 +3,20 @@
 import { purchasableMaxQty } from "@/lib/cart/cart";
 import type { CartLine } from "@/lib/cart/types";
 import { BOGO_LABEL } from "@/lib/checkout/bogo";
+import { normalizePack, type PurchasePack } from "@/lib/kits/public";
 
 type CartLineQtyControlsProps = {
   line: CartLine;
   sku: string;
   /** null = stock not confirmed yet (block increases). */
   availability: Record<string, number | null> | null;
-  setQty: (slug: string, size: string, qty: number, maxQty?: number) => void;
+  setQty: (
+    slug: string,
+    size: string,
+    qty: number,
+    maxQty?: number,
+    pack?: PurchasePack,
+  ) => void;
   bogoEnabled?: boolean;
 };
 
@@ -20,13 +27,23 @@ export function CartLineQtyControls({
   setQty,
   bogoEnabled = false,
 }: CartLineQtyControlsProps) {
+  const pack = normalizePack(line.pack);
   const maxQty =
     availability === null
       ? line.qty
-      : purchasableMaxQty(sku, availability, bogoEnabled);
+      : purchasableMaxQty(
+          sku,
+          availability,
+          pack === "kit" ? false : bogoEnabled,
+          pack,
+        );
   const atMax = line.qty >= maxQty;
   const showBogoCap =
-    bogoEnabled && atMax && availability !== null && maxQty > 0;
+    pack !== "kit" &&
+    bogoEnabled &&
+    atMax &&
+    availability !== null &&
+    maxQty > 0;
 
   return (
     <div>
@@ -34,7 +51,9 @@ export function CartLineQtyControls({
         <button
           type="button"
           aria-label="Decrease quantity"
-          onClick={() => setQty(line.slug, line.size, line.qty - 1, maxQty)}
+          onClick={() =>
+            setQty(line.slug, line.size, line.qty - 1, maxQty, pack)
+          }
           className="px-3 py-1.5 text-ink-soft transition hover:text-ink"
         >
           −
@@ -46,7 +65,9 @@ export function CartLineQtyControls({
           type="button"
           aria-label="Increase quantity"
           disabled={atMax}
-          onClick={() => setQty(line.slug, line.size, line.qty + 1, maxQty)}
+          onClick={() =>
+            setQty(line.slug, line.size, line.qty + 1, maxQty, pack)
+          }
           className="px-3 py-1.5 text-ink-soft transition hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
         >
           +

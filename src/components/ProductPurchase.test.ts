@@ -24,4 +24,18 @@ describe("ProductPurchase default size selection", () => {
   it("uses the catalog display name in the H1 so common names are visible up front", () => {
     expect(source).toMatch(/productDisplayName/);
   });
+
+  it("lets the shopper pick Single or Kit when a kit offer exists", () => {
+    expect(source).toMatch(/KIT_PACK_LABEL/);
+    expect(source).toMatch(/setPack\("kit"\)/);
+    expect(source).toMatch(/KIT_NO_BOGO_COPY/);
+    expect(source).toMatch(/per vial/);
+  });
+
+  it("does not import supplier costs or the kit multiplier", () => {
+    expect(source).not.toMatch(/kit\/costs/);
+    expect(source).not.toMatch(/DEFAULT_KIT_MULTIPLIER/);
+    expect(source).not.toMatch(/supplierKitCost/);
+    expect(source).not.toMatch(/kitMultiplier/);
+  });
 });

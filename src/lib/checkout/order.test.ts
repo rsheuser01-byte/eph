@@ -81,6 +81,19 @@ describe("buildOrder", () => {
     }
   });
 
+  it("recomputes kit prices server-side and sets freeQty to 0", () => {
+    const result = buildOrder(
+      [{ slug: "glp-3", size: "15mg", qty: 1, pack: "kit", unitPrice: 9 }],
+      { bogoEnabled: true, kitMultiplier: 4.25 },
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.items[0].unitPrice).toBe(276.25);
+      expect(result.items[0].freeQty).toBe(0);
+      expect(result.items[0].pack).toBe("kit");
+    }
+  });
+
   it("gives free shipping at or above the threshold", () => {
     const result = buildOrder([{ slug: "glp-3", size: "60mg", qty: 1 }]);
     expect(result.ok).toBe(true);

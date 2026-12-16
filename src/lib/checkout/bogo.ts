@@ -86,7 +86,7 @@ export function applyBogoToItems(
 ): OrderItem[] {
   return items.map((item) => ({
     ...item,
-    freeQty: bogoFreeQty(item.qty, enabled),
+    freeQty: item.pack === "kit" ? 0 : bogoFreeQty(item.qty, enabled),
   }));
 }
 

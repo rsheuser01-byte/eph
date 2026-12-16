@@ -8,6 +8,7 @@ export type SavedCartItem = {
   quantity: number;
   unitPrice: number;
   imageUrl: string;
+  pack?: "single" | "kit";
 };
 
 export type SavedCart = {
@@ -38,6 +39,7 @@ export type CartLineInput = {
   slug: string;
   size: string;
   qty: number;
+  pack?: "single" | "kit";
 };
 
 export type SavedCartStore = {

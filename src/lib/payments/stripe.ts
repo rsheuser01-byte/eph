@@ -95,12 +95,14 @@ export function createStripeProvider(
 
       const itemSummary = input.items
         .map((item) => {
-          const free = item.freeQty ?? 0;
+          const free = item.pack === "kit" ? 0 : (item.freeQty ?? 0);
           const qty =
             free > 0
               ? `${item.qty} + ${free} free`
               : String(item.qty);
-          return `${item.name} (${item.size}) × ${qty}`;
+          const option =
+            item.pack === "kit" ? `${item.size} · Kit (10 vials)` : item.size;
+          return `${item.name} (${option}) × ${qty}`;
         })
         .join(", ")
         .slice(0, 500);

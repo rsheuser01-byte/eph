@@ -44,6 +44,7 @@ type OrderItemRow = {
   size: string;
   qty: number;
   free_qty?: number | string | null;
+  pack?: string | null;
   unit_price: number | string;
 };
 
@@ -87,12 +88,14 @@ function mapRow(row: OrderRow, items: OrderItem[]): OrderRecord {
 function mapItems(rows: OrderItemRow[]): OrderItem[] {
   return rows.map((row) => {
     const freeQty = asNumber(row.free_qty ?? 0);
+    const pack = row.pack === "kit" ? "kit" : "single";
     return {
       sku: row.sku,
       name: row.name,
       size: row.size,
       qty: row.qty,
-      ...(freeQty > 0 ? { freeQty } : {}),
+      pack,
+      ...(pack === "kit" ? { freeQty: 0 } : freeQty > 0 ? { freeQty } : {}),
       unitPrice: asNumber(row.unit_price),
     };
   });
@@ -160,7 +163,8 @@ export function createSupabaseOrderStore(
           name: item.name,
           size: item.size,
           qty: item.qty,
-          free_qty: item.freeQty ?? 0,
+          free_qty: item.pack === "kit" ? 0 : (item.freeQty ?? 0),
+          pack: item.pack === "kit" ? "kit" : "single",
           unit_price: item.unitPrice,
         })),
       );

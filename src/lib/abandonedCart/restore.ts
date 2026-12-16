@@ -1,4 +1,6 @@
 import { getProductBySlug, getVariant } from "@/data/products";
+import { isKitEligible } from "@/lib/kits/variants";
+import { normalizePack } from "@/lib/kits/public";
 import type { CartLineInput, SavedCartItem } from "./types";
 
 /**
@@ -23,11 +25,16 @@ export function restoreCartLines(items: SavedCartItem[]): {
       droppedCount += 1;
       continue;
     }
-    lines.push({
-      slug: product.slug,
-      size: variant.size,
-      qty,
-    });
+    const pack = normalizePack(item.pack);
+    if (pack === "kit" && !isKitEligible(product.slug, variant.size)) {
+      droppedCount += 1;
+      continue;
+    }
+    lines.push(
+      pack === "kit"
+        ? { slug: product.slug, size: variant.size, qty, pack }
+        : { slug: product.slug, size: variant.size, qty },
+    );
   }
   return { lines, droppedCount };
 }
