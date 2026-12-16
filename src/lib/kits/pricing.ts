@@ -1,6 +1,7 @@
+import { getProductBySlug, getVariant } from "@/data/products";
 import { roundMoney } from "@/lib/checkout/pricing";
-import { supplierKitCost } from "./costs";
 import { KIT_VIAL_COUNT } from "./public";
+import { isKitEligible } from "./variants";
 
 export const DEFAULT_KIT_MULTIPLIER = 4.25;
 export const MIN_KIT_MULTIPLIER = 1;
@@ -25,11 +26,12 @@ export function parseKitMultiplier(raw: unknown): ParseKitMultiplierResult {
   return { ok: true, value: roundMoney(value) };
 }
 
+/** Kit list price = round(multiplier × current single-vial site price, 2). */
 export function computeKitPrice(
-  cost: number,
+  singlePrice: number,
   multiplier?: number,
 ): number {
-  return roundMoney((multiplier ?? DEFAULT_KIT_MULTIPLIER) * cost);
+  return roundMoney((multiplier ?? DEFAULT_KIT_MULTIPLIER) * singlePrice);
 }
 
 export function computeKitPerVialPrice(kitPrice: number): number {
@@ -41,9 +43,13 @@ export function kitUnitPrice(
   size: string,
   multiplier?: number,
 ): number | null {
-  const cost = supplierKitCost(slug, size);
-  if (cost === undefined) {
+  if (!isKitEligible(slug, size)) {
     return null;
   }
-  return computeKitPrice(cost, multiplier ?? DEFAULT_KIT_MULTIPLIER);
+  const product = getProductBySlug(slug);
+  const variant = product ? getVariant(product, size) : undefined;
+  if (!product || !variant) {
+    return null;
+  }
+  return computeKitPrice(variant.price, multiplier ?? DEFAULT_KIT_MULTIPLIER);
 }

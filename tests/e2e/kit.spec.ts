@@ -19,14 +19,14 @@ test.describe("kit purchase option", () => {
     await expect(page.getByText(/does not apply to kits/i)).toBeVisible();
     await expect(page.getByText(/per vial/i)).toBeVisible();
     await expect(
-      page.getByRole("paragraph").filter({ hasText: "$195.50" }),
+      page.getByRole("paragraph").filter({ hasText: "$339.96" }),
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Add to cart →" }).click();
 
     await page.goto("/cart");
     await expect(page.getByText(/Kit \(10 vials\)/i).first()).toBeVisible();
-    await expect(page.getByText("$195.50").first()).toBeVisible();
+    await expect(page.getByText("$339.96").first()).toBeVisible();
     await expect(page.getByText(/does not apply to kits/i).first()).toBeVisible();
     await expect(page.getByText("+1 free")).toHaveCount(0);
   });

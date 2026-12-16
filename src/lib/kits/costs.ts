@@ -4,6 +4,8 @@ import { KIT_VARIANTS } from "./variants";
 
 /**
  * Supplier cost in USD for 10 vials of a live catalog variant.
+ * Admin reference and eligibility matching only — kit list price is
+ * multiplier × the current single-vial site price, not this cost.
  * Server-only — never import this module from client components.
  */
 const SUPPLIER_COST_BY_KEY: Record<string, number> = {

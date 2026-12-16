@@ -1,11 +1,12 @@
-import { getProductBySlug, productDisplayName } from "@/data/products";
-import { kitCostEntries } from "./costs";
+import { getProductBySlug, getVariant, productDisplayName } from "@/data/products";
+import { supplierKitCost } from "./costs";
 import {
   computeKitPerVialPrice,
   computeKitPrice,
 } from "./pricing";
 import { getKitMultiplier } from "./settings";
 import type { AdminKitRow, PublicKitOffer } from "./types";
+import { KIT_VARIANTS } from "./variants";
 
 export type { AdminKitRow, PublicKitOffer };
 
@@ -13,11 +14,20 @@ export async function listPublicKitOffers(
   multiplier?: number,
 ): Promise<PublicKitOffer[]> {
   const factor = multiplier ?? (await getKitMultiplier());
-  return kitCostEntries().map((entry) => ({
-    slug: entry.slug,
-    size: entry.size,
-    kitPrice: computeKitPrice(entry.cost, factor),
-  }));
+  const offers: PublicKitOffer[] = [];
+  for (const entry of KIT_VARIANTS) {
+    const product = getProductBySlug(entry.slug);
+    const variant = product ? getVariant(product, entry.size) : undefined;
+    if (!product || !variant) {
+      continue;
+    }
+    offers.push({
+      slug: entry.slug,
+      size: entry.size,
+      kitPrice: computeKitPrice(variant.price, factor),
+    });
+  }
+  return offers;
 }
 
 export async function listPublicKitOffersForProduct(
@@ -35,19 +45,20 @@ export async function listAdminKitRows(
 ): Promise<AdminKitRow[]> {
   const factor = multiplier ?? (await getKitMultiplier());
   const rows: AdminKitRow[] = [];
-  for (const entry of kitCostEntries()) {
+  for (const entry of KIT_VARIANTS) {
     const product = getProductBySlug(entry.slug);
-    const variant = product?.variants.find((item) => item.size === entry.size);
-    if (!product || !variant) {
+    const variant = product ? getVariant(product, entry.size) : undefined;
+    const cost = supplierKitCost(entry.slug, entry.size);
+    if (!product || !variant || cost === undefined) {
       continue;
     }
-    const kitPrice = computeKitPrice(entry.cost, factor);
+    const kitPrice = computeKitPrice(variant.price, factor);
     rows.push({
       slug: entry.slug,
       name: productDisplayName(product),
       size: entry.size,
       sku: variant.sku,
-      cost: entry.cost,
+      cost,
       kitPrice,
       perVial: computeKitPerVialPrice(kitPrice),
       singlePrice: variant.price,

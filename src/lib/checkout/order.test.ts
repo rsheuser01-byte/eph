@@ -88,7 +88,7 @@ describe("buildOrder", () => {
     );
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.items[0].unitPrice).toBe(276.25);
+      expect(result.items[0].unitPrice).toBe(424.96);
       expect(result.items[0].freeQty).toBe(0);
       expect(result.items[0].pack).toBe("kit");
     }

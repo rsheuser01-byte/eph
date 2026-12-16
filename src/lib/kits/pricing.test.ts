@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { listPrice } from "@/data/pricing";
 import { computeDiscount } from "@/lib/promo/applyPromo";
 import { buildOrder } from "@/lib/checkout/order";
 import { stockItemsFromOrder } from "@/lib/inventory";
@@ -12,23 +13,32 @@ import {
   parseKitMultiplier,
 } from "./pricing";
 import { KIT_VIAL_COUNT } from "./public";
+import { listAdminKitRows } from "./publicOffers";
 import { KIT_VARIANTS, isKitEligible } from "./variants";
 
 describe("kit price math", () => {
-  it("rounds multiplier × cost to two decimals", () => {
-    expect(computeKitPrice(46, 4.25)).toBe(195.5);
-    expect(computeKitPrice(65, 4.25)).toBe(276.25);
-    expect(computeKitPrice(45, 4.25)).toBe(191.25);
-    expect(computeKitPrice(81, 3.5)).toBe(283.5);
+  it("rounds multiplier × the current single-vial list price to two decimals", () => {
+    expect(computeKitPrice(79.99, 4.25)).toBe(339.96);
+    expect(computeKitPrice(99.99, 4.25)).toBe(424.96);
+    expect(computeKitPrice(49.99, 4.25)).toBe(212.46);
+    expect(computeKitPrice(54.99, 3.5)).toBe(192.47);
   });
 
   it("uses 4.25 when the multiplier is omitted", () => {
-    expect(computeKitPrice(50)).toBe(212.5);
-    expect(kitUnitPrice("pt-141", "10mg")).toBe(212.5);
+    expect(computeKitPrice(49.99)).toBe(212.46);
+    expect(kitUnitPrice("pt-141", "10mg")).toBe(212.46);
+  });
+
+  it("prices kits from the catalog single, not supplier cost", () => {
+    expect(kitUnitPrice("glp-3", "10mg")).toBe(339.96);
+    expect(kitUnitPrice("glp-3", "10mg")).not.toBe(computeKitPrice(46, 4.25));
+    expect(kitUnitPrice("glp-3", "15mg")).toBe(
+      computeKitPrice(listPrice("glp-3", "15mg"), 4.25),
+    );
   });
 
   it("exposes a per-vial equivalent", () => {
-    expect(computeKitPerVialPrice(195.5)).toBe(19.55);
+    expect(computeKitPerVialPrice(339.96)).toBe(34);
   });
 });
 
@@ -51,16 +61,27 @@ describe("catalog matching", () => {
   it("only offers kits for live variants with a supplier cost", () => {
     expect(isKitEligible("glp-3", "15mg")).toBe(true);
     expect(isKitEligible("glp-3", "999mg")).toBe(false);
-    expect(KIT_VARIANTS.length).toBeGreaterThan(10);
+    expect(KIT_VARIANTS.length).toBe(23);
   });
 
   it("has no unmatched live catalog variants", () => {
     expect(unmatchedCatalogVariants()).toEqual([]);
   });
+
+  it("keeps supplier cost on admin rows while pricing from the single", async () => {
+    const rows = await listAdminKitRows(4.25);
+    const glp = rows.find((row) => row.slug === "glp-3" && row.size === "10mg");
+    expect(glp).toMatchObject({
+      singlePrice: 79.99,
+      kitPrice: 339.96,
+      perVial: 34,
+      cost: 46,
+    });
+  });
 });
 
 describe("buildOrder kits", () => {
-  it("prices a kit from supplier cost × multiplier and ignores client unitPrice", () => {
+  it("prices a kit from single list price × multiplier and ignores client unitPrice", () => {
     const result = buildOrder(
       [
         {
@@ -75,10 +96,10 @@ describe("buildOrder kits", () => {
     );
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.items[0]?.unitPrice).toBe(276.25);
+      expect(result.items[0]?.unitPrice).toBe(424.96);
       expect(result.items[0]?.pack).toBe("kit");
       expect(result.items[0]?.qty).toBe(1);
-      expect(result.subtotal).toBe(276.25);
+      expect(result.subtotal).toBe(424.96);
     }
   });
 
@@ -91,7 +112,7 @@ describe("buildOrder kits", () => {
     if (result.ok) {
       expect(result.items[0]?.freeQty).toBe(0);
       expect(result.items[0]?.qty).toBe(2);
-      expect(result.subtotal).toBe(127.5 * 2);
+      expect(result.subtotal).toBe(169.96 * 2);
     }
   });
 
@@ -106,8 +127,8 @@ describe("buildOrder kits", () => {
     );
     expect(atDefault.ok && atLower.ok).toBe(true);
     if (atDefault.ok && atLower.ok) {
-      expect(atDefault.items[0]?.unitPrice).toBe(289);
-      expect(atLower.items[0]?.unitPrice).toBe(238);
+      expect(atDefault.items[0]?.unitPrice).toBe(233.71);
+      expect(atLower.items[0]?.unitPrice).toBe(192.47);
       expect(atLower.subtotal).not.toBe(atDefault.subtotal);
     }
   });
@@ -120,7 +141,18 @@ describe("buildOrder kits", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.items[0]?.freeQty).toBe(0);
-      expect(computeDiscount({ code: "SAVE20", percentOff: 20, active: true, firstOrderOnly: false, label: "20%" }, result.subtotal)).toBe(42.5);
+      expect(
+        computeDiscount(
+          {
+            code: "SAVE20",
+            percentOff: 20,
+            active: true,
+            firstOrderOnly: false,
+            label: "20%",
+          },
+          result.subtotal,
+        ),
+      ).toBe(42.49);
     }
   });
 
@@ -153,7 +185,7 @@ describe("kit inventory", () => {
           qty: 2,
           pack: "kit",
           freeQty: 2,
-          unitPrice: 276.25,
+          unitPrice: 424.96,
         },
       ]),
     ).toEqual([{ sku: "GLP-3-15MG", qty: 2 * KIT_VIAL_COUNT }]);
@@ -186,7 +218,7 @@ describe("applyBogoToItems kits", () => {
           size: "100mg",
           qty: 3,
           pack: "kit",
-          unitPrice: 127.5,
+          unitPrice: 169.96,
         },
       ],
       true,

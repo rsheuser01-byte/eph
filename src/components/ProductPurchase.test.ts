@@ -29,6 +29,7 @@ describe("ProductPurchase default size selection", () => {
     expect(source).toMatch(/KIT_PACK_LABEL/);
     expect(source).toMatch(/setPack\("kit"\)/);
     expect(source).toMatch(/KIT_NO_BOGO_COPY/);
+    expect(source).toMatch(/KIT_PRICE_COPY/);
     expect(source).toMatch(/per vial/);
   });
 

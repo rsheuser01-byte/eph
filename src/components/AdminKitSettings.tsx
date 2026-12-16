@@ -44,10 +44,11 @@ export function AdminKitSettings({ multiplier, kits }: Props) {
         Kit pricing
       </h2>
       <p className="mt-3 max-w-2xl text-sm text-ink-soft">
-        A kit is 10 vials of one size. Kit price is multiplier × supplier cost,
-        rounded to two decimals. Changes apply to new carts and checkouts
-        immediately (prices are always recomputed on the server). Kits never
-        receive Buy One Get One Free.
+        A kit is 10 vials of one size. Kit price is multiplier × the current
+        single-vial list price, rounded to two decimals. Supplier cost is
+        admin-only reference and is not used in the kit price. Changes apply
+        to new carts and checkouts immediately (prices are always recomputed
+        on the server). Kits never receive Buy One Get One Free.
       </p>
 
       <div className="mt-6 flex flex-wrap items-end gap-3">
@@ -80,10 +81,10 @@ export function AdminKitSettings({ multiplier, kits }: Props) {
             <tr className="border-b border-ink/20 text-[0.68rem] uppercase tracking-[0.14em] text-ink-soft">
               <th className="py-3 pr-4 font-semibold">Product</th>
               <th className="py-3 pr-4 font-semibold">Variant</th>
-              <th className="py-3 pr-4 font-semibold">Supplier cost</th>
+              <th className="py-3 pr-4 font-semibold">Single</th>
               <th className="py-3 pr-4 font-semibold">Kit price</th>
               <th className="py-3 pr-4 font-semibold">Per vial</th>
-              <th className="py-3 pr-4 font-semibold">Single</th>
+              <th className="py-3 pr-4 font-semibold">Supplier cost</th>
             </tr>
           </thead>
           <tbody>
@@ -92,7 +93,7 @@ export function AdminKitSettings({ multiplier, kits }: Props) {
                 <td className="py-3 pr-4 text-ink">{row.name}</td>
                 <td className="py-3 pr-4 text-ink-soft">{row.size}</td>
                 <td className="py-3 pr-4 tabular-nums text-ink">
-                  {formatUSD(row.cost)}
+                  {formatUSD(row.singlePrice)}
                 </td>
                 <td className="py-3 pr-4 tabular-nums text-ink">
                   {formatUSD(row.kitPrice)}
@@ -101,7 +102,7 @@ export function AdminKitSettings({ multiplier, kits }: Props) {
                   {formatUSD(row.perVial)}
                 </td>
                 <td className="py-3 pr-4 tabular-nums text-ink-soft">
-                  {formatUSD(row.singlePrice)}
+                  {formatUSD(row.cost)}
                 </td>
               </tr>
             ))}
