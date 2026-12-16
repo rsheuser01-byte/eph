@@ -31,7 +31,7 @@ describe("GET /api/kit-prices", () => {
     expect(glp3).toEqual({
       slug: "glp-3",
       size: "15mg",
-      kitPrice: computeKitPrice(65, 4.25),
+      kitPrice: computeKitPrice(99.99, 4.25),
     });
     for (const row of body.prices) {
       expect(Object.keys(row).sort()).toEqual(["kitPrice", "size", "slug"]);

@@ -13,8 +13,9 @@ function isStoreSettingsEnabled(): boolean {
 }
 
 /**
- * Live kit multiplier from store_settings. Defaults to 4.25 when unset,
- * unreadable, or Supabase is not configured (local/e2e).
+ * Live kit multiplier from store_settings. Applied to the current
+ * single-vial list price. Defaults to 4.25 when unset, unreadable, or
+ * Supabase is not configured (local/e2e).
  */
 export async function getKitMultiplier(): Promise<number> {
   if (!isStoreSettingsEnabled()) {

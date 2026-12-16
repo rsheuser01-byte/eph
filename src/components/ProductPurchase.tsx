@@ -16,6 +16,7 @@ import { formatUSD } from "@/lib/checkout/pricing";
 import {
   KIT_NO_BOGO_COPY,
   KIT_PACK_LABEL,
+  KIT_PRICE_COPY,
   KIT_VIAL_COUNT,
   type PurchasePack,
 } from "@/lib/kits/public";
@@ -228,7 +229,7 @@ export function ProductPurchase({
 
           {perVial !== null ? (
             <p className="mt-2 text-sm tabular-nums text-ink-soft">
-              {formatUSD(perVial)} per vial
+              {formatUSD(perVial)} per vial · {KIT_PRICE_COPY}
             </p>
           ) : null}
 

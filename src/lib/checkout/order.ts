@@ -44,8 +44,8 @@ function isCartItem(value: unknown): value is CartItemInput {
 
 // Recomputes the order entirely from server-side catalog data. Client-supplied
 // prices are never trusted. BOGO free units are attached here — they do not
-// change the charged subtotal. Kits are priced from supplier cost × multiplier
-// and never receive BOGO free units.
+// change the charged subtotal. Kits are priced from the live single-vial list
+// price × multiplier and never receive BOGO free units.
 export function buildOrder(
   input: unknown,
   options: OrderBuildOptions = {},

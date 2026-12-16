@@ -169,7 +169,7 @@ describe("cartSubtotal", () => {
     const lines: CartLine[] = [
       { slug: "glp-3", size: "15mg", qty: 1, pack: "kit" },
     ];
-    expect(cartSubtotal(lines, { "glp-3::15mg": 276.25 })).toBe(276.25);
+    expect(cartSubtotal(lines, { "glp-3::15mg": 424.96 })).toBe(424.96);
   });
 
   it("ignores unknown products", () => {
