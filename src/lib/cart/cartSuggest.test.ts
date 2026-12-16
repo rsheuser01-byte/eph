@@ -14,6 +14,8 @@ function resolvedLine(slug: string, size: string): ResolvedCartLine {
     product,
     variant,
     lineTotal: variant.price,
+    unitPrice: variant.price,
+    pack: "single",
   };
 }
 

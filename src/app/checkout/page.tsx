@@ -10,6 +10,12 @@ import {
 } from "@/lib/abandonedCart/clientSync";
 import { formatUSD, orderTotals } from "@/lib/checkout/pricing";
 import { productDisplayName } from "@/data/products";
+import { cartLineKey } from "@/lib/cart/cart";
+import {
+  KIT_NO_BOGO_COPY,
+  KIT_PACK_LABEL,
+  normalizePack,
+} from "@/lib/kits/public";
 import { researchUseAttestationText } from "@/data/site";
 import { BogoFreeBadge } from "@/components/BogoFreeBadge";
 import {
@@ -65,6 +71,7 @@ function CheckoutForm() {
         slug: line.slug,
         size: line.size,
         qty: line.qty,
+        pack: normalizePack(line.pack),
       })),
     [resolved],
   );
@@ -520,14 +527,22 @@ function CheckoutForm() {
         <aside className="h-fit border border-line bg-bg-elevated p-8">
           <p className="label !text-ink">Order</p>
           <div className="mt-6 flex flex-col gap-3">
-            {resolved.map(({ variant, product, line, lineTotal }) => (
+            {resolved.map(({ variant, product, line, lineTotal, pack }) => (
               <div
-                key={variant.sku}
+                key={cartLineKey(line)}
                 className="flex items-baseline justify-between gap-4 text-sm"
               >
                 <span className="text-ink-soft">
-                  {productDisplayName(product)} · {variant.size} × {line.qty}
-                  {bogoEnabled ? (
+                  {productDisplayName(product)} ·{" "}
+                  {pack === "kit"
+                    ? `${variant.size} · ${KIT_PACK_LABEL}`
+                    : variant.size}{" "}
+                  × {line.qty}
+                  {pack === "kit" ? (
+                    <span className="mt-1 block text-[0.65rem] leading-relaxed">
+                      {KIT_NO_BOGO_COPY}
+                    </span>
+                  ) : bogoEnabled ? (
                     <span className="ml-2 inline-flex align-middle">
                       <BogoFreeBadge paidQty={line.qty} />
                     </span>

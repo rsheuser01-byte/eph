@@ -1,4 +1,5 @@
 import { isValidEmail, normalizeEmail } from "./email";
+import { normalizePack } from "@/lib/kits/public";
 import type { CartLineInput } from "./types";
 
 export type ParseCartSyncResult =
@@ -32,7 +33,8 @@ export function parseCartLineInputs(input: unknown): CartLineInput[] {
     if (!slug || !size || !Number.isFinite(qty)) {
       continue;
     }
-    lines.push({ slug, size, qty });
+    const pack = normalizePack(record.pack);
+    lines.push(pack === "kit" ? { slug, size, qty, pack } : { slug, size, qty });
   }
   return lines;
 }

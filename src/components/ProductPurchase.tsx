@@ -13,6 +13,12 @@ import {
   paidQtyCapacity,
 } from "@/lib/checkout/bogo";
 import { formatUSD } from "@/lib/checkout/pricing";
+import {
+  KIT_NO_BOGO_COPY,
+  KIT_PACK_LABEL,
+  KIT_VIAL_COUNT,
+  type PurchasePack,
+} from "@/lib/kits/public";
 import { defaultInStockSize } from "@/lib/products/defaultInStockSize";
 
 type ProductPurchaseProps = {
@@ -20,33 +26,49 @@ type ProductPurchaseProps = {
   disclaimer: string;
   /** sku -> qty on hand. null means inventory not configured (treat as available). */
   availability?: Record<string, number | null>;
+  /** Computed kit prices for this product (no cost / multiplier). */
+  kitOffers?: Array<{ size: string; kitPrice: number }>;
 };
 
 export function ProductPurchase({
   product,
   disclaimer,
   availability = {},
+  kitOffers = [],
 }: ProductPurchaseProps) {
   const { add, bogoEnabled } = useCart();
   const [size, setSize] = useState(() =>
     defaultInStockSize(product.variants, availability),
   );
   const [qty, setQty] = useState(1);
+  const [pack, setPack] = useState<PurchasePack>("single");
 
   const variant = product.variants.find((item) => item.size === size);
   const hasVariants = product.variants.length > 0;
+  const kitOffer = kitOffers.find((offer) => offer.size === size);
+  const kitAvailable = Boolean(kitOffer);
+  const activePack: PurchasePack =
+    pack === "kit" && kitAvailable ? "kit" : "single";
   const stock =
     variant && Object.prototype.hasOwnProperty.call(availability, variant.sku)
       ? availability[variant.sku]
       : null;
-  const paidCapacity = paidQtyCapacity(stock, bogoEnabled);
+  const singleCapacity = paidQtyCapacity(stock, bogoEnabled);
+  const kitCapacity =
+    stock === null || stock === undefined
+      ? 99
+      : Math.max(0, Math.floor(stock / KIT_VIAL_COUNT));
+  const paidCapacity = activePack === "kit" ? kitCapacity : singleCapacity;
   const inStock =
     paidCapacity === null || paidCapacity === undefined || paidCapacity > 0;
   const maxQty =
     paidCapacity === null || paidCapacity === undefined
       ? 99
       : Math.max(0, paidCapacity);
-  const showNotify = Boolean(variant) && (!inStock || maxQty < 1);
+  const showNotify =
+    Boolean(variant) &&
+    activePack === "single" &&
+    (!inStock || maxQty < 1);
   const bogoBlockedByStock =
     bogoEnabled &&
     showNotify &&
@@ -54,12 +76,37 @@ export function ProductPurchase({
     stock !== undefined &&
     stock > 0;
   const showAssay = product.category !== "Supply";
+  const displayPrice =
+    activePack === "kit" && kitOffer
+      ? kitOffer.kitPrice
+      : variant?.price;
+  const perVial =
+    activePack === "kit" && kitOffer
+      ? kitOffer.kitPrice / KIT_VIAL_COUNT
+      : null;
+  const kitOut =
+    activePack === "kit" && kitAvailable && (kitCapacity === 0 || !inStock);
 
   function handleAdd() {
     if (!variant || !inStock) {
       return;
     }
-    add(product.slug, variant.size, Math.min(qty, maxQty || 1), maxQty);
+    add(
+      product.slug,
+      variant.size,
+      Math.min(qty, maxQty || 1),
+      maxQty,
+      activePack,
+      activePack === "kit" ? kitOffer?.kitPrice : undefined,
+    );
+  }
+
+  function selectSize(nextSize: string) {
+    setSize(nextSize);
+    const stillKit = kitOffers.some((offer) => offer.size === nextSize);
+    if (pack === "kit" && !stillKit) {
+      setPack("single");
+    }
   }
 
   return (
@@ -103,7 +150,7 @@ export function ProductPurchase({
                     <button
                       key={item.sku}
                       type="button"
-                      onClick={() => setSize(item.size)}
+                      onClick={() => selectSize(item.size)}
                       data-active={active}
                       className={`border px-4 py-2.5 text-sm font-semibold tabular-nums transition ${
                         active
@@ -127,19 +174,81 @@ export function ProductPurchase({
             </div>
           ) : null}
 
-          {variant ? (
+          {kitAvailable ? (
+            <div className={product.variants.length > 0 ? "mt-8" : ""}>
+              <p className="label mb-3 !text-ink-soft">Pack</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPack("single")}
+                  data-active={activePack === "single"}
+                  className={`min-h-12 border px-3 py-3 text-left text-sm font-semibold transition ${
+                    activePack === "single"
+                      ? "border-accent bg-accent/10 text-ink"
+                      : "border-line text-ink-soft hover:border-ink/40 hover:text-ink"
+                  }`}
+                >
+                  Single
+                  {variant ? (
+                    <span className="mt-1 block text-xs font-normal tabular-nums text-ink-soft">
+                      {formatUSD(variant.price)} / vial
+                    </span>
+                  ) : null}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPack("kit")}
+                  data-active={activePack === "kit"}
+                  className={`min-h-12 border px-3 py-3 text-left text-sm font-semibold transition ${
+                    activePack === "kit"
+                      ? "border-accent bg-accent/10 text-ink"
+                      : "border-line text-ink-soft hover:border-ink/40 hover:text-ink"
+                  }`}
+                >
+                  {KIT_PACK_LABEL}
+                  {kitOffer ? (
+                    <span className="mt-1 block text-xs font-normal tabular-nums text-ink-soft">
+                      {formatUSD(kitOffer.kitPrice)}
+                    </span>
+                  ) : null}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {typeof displayPrice === "number" ? (
             <p
               className={`font-display text-3xl font-semibold tracking-tight text-ink ${
-                product.variants.length > 0 ? "mt-8" : ""
+                product.variants.length > 0 || kitAvailable ? "mt-8" : ""
               }`}
             >
-              {formatUSD(variant.price)}
+              {formatUSD(displayPrice)}
             </p>
           ) : null}
 
-          {bogoEnabled ? (
+          {perVial !== null ? (
+            <p className="mt-2 text-sm tabular-nums text-ink-soft">
+              {formatUSD(perVial)} per vial
+            </p>
+          ) : null}
+
+          {activePack === "kit" ? (
+            <p className="mt-2 text-xs uppercase tracking-[0.16em] text-ink-soft">
+              {KIT_NO_BOGO_COPY}
+            </p>
+          ) : bogoEnabled ? (
             <p className="mt-2 text-xs uppercase tracking-[0.16em] text-accent">
               {BOGO_PRODUCT_LINE}
+            </p>
+          ) : null}
+
+          {kitOut ? (
+            <p className="mt-6 text-sm text-ink-soft">
+              Kits need {KIT_VIAL_COUNT} vials in stock
+              {stock !== null && stock !== undefined
+                ? ` (only ${stock} left)`
+                : ""}
+              . Choose Single, or we can email you when more arrives.
             </p>
           ) : null}
 
@@ -192,7 +301,13 @@ export function ProductPurchase({
               <button
                 type="button"
                 onClick={handleAdd}
-                disabled={!hasVariants || !variant || !inStock || maxQty < 1}
+                disabled={
+                  !hasVariants ||
+                  !variant ||
+                  !inStock ||
+                  maxQty < 1 ||
+                  kitOut
+                }
                 className="btn btn-primary btn-arrow flex-1 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Add to cart

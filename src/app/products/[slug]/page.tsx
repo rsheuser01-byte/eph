@@ -11,6 +11,7 @@ import { getProductBySlug, productDisplayName, products } from "@/data/products"
 import { getRelatedProducts } from "@/data/relatedProducts";
 import { researchDisclaimer } from "@/data/site";
 import { getAvailabilityMap } from "@/lib/inventory/availability";
+import { listPublicKitOffersForProduct } from "@/lib/kits/publicOffers";
 import { productPageMetadata } from "@/lib/seo/productPageMetadata";
 import { getSiteUrl } from "@/lib/seo/siteUrl";
 import {
@@ -53,11 +54,14 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   }
 
   const related = getRelatedProducts(product.slug);
-  const availability = await getAvailabilityMap([
-    ...product.variants.map((variant) => variant.sku),
-    ...related.flatMap((item) =>
-      item.product.variants.map((variant) => variant.sku),
-    ),
+  const [availability, kitOffers] = await Promise.all([
+    getAvailabilityMap([
+      ...product.variants.map((variant) => variant.sku),
+      ...related.flatMap((item) =>
+        item.product.variants.map((variant) => variant.sku),
+      ),
+    ]),
+    listPublicKitOffersForProduct(product.slug),
   ]);
 
   return (
@@ -83,6 +87,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
         product={product}
         disclaimer={researchDisclaimer}
         availability={availability}
+        kitOffers={kitOffers}
       />
       <ProductResearchContext
         productSlug={product.slug}

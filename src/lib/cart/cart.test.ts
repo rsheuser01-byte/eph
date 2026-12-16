@@ -47,6 +47,24 @@ describe("addLine", () => {
     addLine(start, "glp-3", "15mg", 1);
     expect(start[0].qty).toBe(1);
   });
+
+  it("keeps a kit as a separate line from the same vial size", () => {
+    const start: CartLine[] = [{ slug: "glp-3", size: "15mg", qty: 1 }];
+    const result = addLine(start, "glp-3", "15mg", 1, 99, "kit");
+    expect(result).toHaveLength(2);
+    expect(result).toEqual([
+      { slug: "glp-3", size: "15mg", qty: 1 },
+      { slug: "glp-3", size: "15mg", qty: 1, pack: "kit" },
+    ]);
+  });
+});
+
+describe("kit capacity", () => {
+  it("allows floor(stock / 10) kits and does not halve for BOGO", () => {
+    expect(purchasableMaxQty("SKU-1", { "SKU-1": 25 }, true, "kit")).toBe(2);
+    expect(purchasableMaxQty("SKU-1", { "SKU-1": 9 }, true, "kit")).toBe(0);
+    expect(purchasableMaxQty("SKU-1", { "SKU-1": 10 }, false, "kit")).toBe(1);
+  });
 });
 
 describe("purchasableMaxQty", () => {
@@ -145,6 +163,13 @@ describe("cartSubtotal", () => {
       { slug: "mt-2", size: "10mg", qty: 1 }, // 44.99
     ];
     expect(cartSubtotal(lines)).toBeCloseTo(244.97, 2);
+  });
+
+  it("uses kit list prices from the server map, not the single-vial catalog", () => {
+    const lines: CartLine[] = [
+      { slug: "glp-3", size: "15mg", qty: 1, pack: "kit" },
+    ];
+    expect(cartSubtotal(lines, { "glp-3::15mg": 276.25 })).toBe(276.25);
   });
 
   it("ignores unknown products", () => {

@@ -7,8 +7,15 @@ import { BogoFreeBadge } from "@/components/BogoFreeBadge";
 import { CartLineQtyControls } from "@/components/CartLineQtyControls";
 import { CartSuggest } from "@/components/CartSuggest";
 import { productDisplayName } from "@/data/products";
+import { cartLineKey } from "@/lib/cart/cart";
 import { useCart } from "@/lib/cart/CartContext";
 import { useCartAvailability } from "@/lib/cart/useCartAvailability";
+import {
+  KIT_NO_BOGO_COPY,
+  KIT_PACK_LABEL,
+  KIT_VIAL_COUNT,
+  normalizePack,
+} from "@/lib/kits/public";
 import {
   FREE_SHIPPING_THRESHOLD,
   formatUSD,
@@ -89,9 +96,9 @@ export default function CartPage() {
       ) : (
         <div className="mt-14 grid gap-14 lg:grid-cols-[1.6fr_1fr]">
           <div className="border-t border-ink/20">
-            {resolved.map(({ line, product, variant, lineTotal }) => (
+            {resolved.map(({ line, product, variant, lineTotal, unitPrice, pack }) => (
               <div
-                key={variant.sku}
+                key={cartLineKey(line)}
                 className="grid grid-cols-[1fr_auto] gap-6 border-b border-line py-7"
               >
                 <div>
@@ -102,10 +109,16 @@ export default function CartPage() {
                     {productDisplayName(product)}
                   </Link>
                   <p className="mt-1 text-xs uppercase tracking-[0.16em] text-ink-soft">
-                    {variant.size} · {formatUSD(variant.price)} · SKU{" "}
-                    {variant.sku}
+                    {pack === "kit"
+                      ? `${variant.size} · ${KIT_PACK_LABEL} · ${formatUSD(unitPrice)} · SKU ${variant.sku}`
+                      : `${variant.size} · ${formatUSD(unitPrice)} · SKU ${variant.sku}`}
                   </p>
-                  {bogoEnabled ? (
+                  {pack === "kit" ? (
+                    <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+                      {formatUSD(unitPrice / KIT_VIAL_COUNT)} per vial ·{" "}
+                      {KIT_NO_BOGO_COPY}
+                    </p>
+                  ) : bogoEnabled ? (
                     <p className="mt-2 flex items-center gap-2 text-xs text-ink-soft">
                       <BogoFreeBadge paidQty={line.qty} />
                       <span>
@@ -123,7 +136,9 @@ export default function CartPage() {
                     />
                     <button
                       type="button"
-                      onClick={() => remove(line.slug, line.size)}
+                      onClick={() =>
+                        remove(line.slug, line.size, normalizePack(line.pack))
+                      }
                       className="text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-ink-soft transition hover:text-ink"
                     >
                       Remove

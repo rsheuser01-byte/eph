@@ -1,4 +1,6 @@
 import { getProductBySlug, getVariant, productDisplayName } from "@/data/products";
+import { kitUnitPrice } from "@/lib/kits/pricing";
+import { normalizePack, type PurchasePack } from "@/lib/kits/public";
 import type { OrderItem } from "@/lib/payments/types";
 import { applyBogoToItems, isBogoEnabled } from "./bogo";
 import { orderTotals } from "./pricing";
@@ -7,11 +9,14 @@ export type CartItemInput = {
   slug: string;
   size: string;
   qty: number;
+  pack?: PurchasePack;
 };
 
 export type OrderBuildOptions = {
   /** Override the BOGO_ENABLED env flag (tests). */
   bogoEnabled?: boolean;
+  /** Live kit multiplier from store_settings (tests inject this). */
+  kitMultiplier?: number;
 };
 
 export type OrderBuildResult =
@@ -39,7 +44,8 @@ function isCartItem(value: unknown): value is CartItemInput {
 
 // Recomputes the order entirely from server-side catalog data. Client-supplied
 // prices are never trusted. BOGO free units are attached here — they do not
-// change the charged subtotal.
+// change the charged subtotal. Kits are priced from supplier cost × multiplier
+// and never receive BOGO free units.
 export function buildOrder(
   input: unknown,
   options: OrderBuildOptions = {},
@@ -68,11 +74,36 @@ export function buildOrder(
         error: `Unknown size ${raw.size} for ${productDisplayName(product)}.`,
       };
     }
+    const pack = normalizePack(raw.pack);
+    if (pack === "kit") {
+      const unitPrice = kitUnitPrice(
+        product.slug,
+        variant.size,
+        options.kitMultiplier,
+      );
+      if (unitPrice === null) {
+        return {
+          ok: false,
+          error: `Kits are not available for ${productDisplayName(product)} ${variant.size}.`,
+        };
+      }
+      items.push({
+        sku: variant.sku,
+        name: productDisplayName(product),
+        size: variant.size,
+        qty,
+        pack: "kit",
+        unitPrice,
+        freeQty: 0,
+      });
+      continue;
+    }
     items.push({
       sku: variant.sku,
       name: productDisplayName(product),
       size: variant.size,
       qty,
+      pack: "single",
       unitPrice: variant.price,
     });
   }

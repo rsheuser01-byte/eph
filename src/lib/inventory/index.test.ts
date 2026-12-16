@@ -26,6 +26,22 @@ describe("inventory helpers", () => {
     ]);
   });
 
+  it("decrements 10 units per kit at paid time (reservation qty)", () => {
+    expect(
+      stockItemsFromOrder([
+        {
+          sku: "NAD-100MG",
+          name: "NAD+",
+          size: "100mg",
+          qty: 1,
+          pack: "kit",
+          freeQty: 1,
+          unitPrice: 127.5,
+        },
+      ]),
+    ).toEqual([{ sku: "NAD-100MG", qty: 10 }]);
+  });
+
   it("lists unique catalog variant SKUs", () => {
     const skus = catalogSkus();
     expect(skus.length).toBeGreaterThan(5);

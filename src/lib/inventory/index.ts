@@ -1,4 +1,5 @@
 import { orderItemShipQty } from "@/lib/checkout/bogo";
+import { KIT_VIAL_COUNT, isKitPack } from "@/lib/kits/public";
 import type { OrderItem } from "@/lib/payments/types";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { products } from "@/data/products";
@@ -40,7 +41,9 @@ export function isInventoryEnabled(): boolean {
 export function stockItemsFromOrder(items: OrderItem[]): StockItem[] {
   return items.map((item) => ({
     sku: item.sku,
-    qty: orderItemShipQty(item),
+    qty: isKitPack(item.pack)
+      ? item.qty * KIT_VIAL_COUNT
+      : orderItemShipQty(item),
   }));
 }
 

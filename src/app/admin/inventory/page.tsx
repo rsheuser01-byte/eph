@@ -4,7 +4,10 @@ import { productDisplayName, products } from "@/data/products";
 import { requireAdminSession } from "@/lib/admin/auth";
 import { listInventory, listMovements } from "@/lib/inventory";
 import { AdminInventoryAdjust } from "@/components/AdminInventoryAdjust";
+import { AdminKitSettings } from "@/components/AdminKitSettings";
 import { AdminLogoutButton } from "@/components/AdminLogoutButton";
+import { listAdminKitRows } from "@/lib/kits/publicOffers";
+import { getKitMultiplier } from "@/lib/kits/settings";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,10 +30,12 @@ function productLabel(sku: string): string {
 export default async function AdminInventoryPage() {
   await requireAdminSession();
 
-  const [rows, movements] = await Promise.all([
+  const [rows, movements, kitMultiplier] = await Promise.all([
     listInventory(),
     listMovements(undefined, 30),
+    getKitMultiplier(),
   ]);
+  const kitRows = await listAdminKitRows(kitMultiplier);
 
   const bySku = new Map(rows.map((row) => [row.sku, row]));
   const catalogRows = products.flatMap((product) =>
@@ -112,6 +117,8 @@ export default async function AdminInventoryPage() {
           </table>
         </div>
       )}
+
+      <AdminKitSettings multiplier={kitMultiplier} kits={kitRows} />
 
       <section className="mt-16">
         <h2 className="font-display text-2xl font-semibold text-ink">

@@ -29,8 +29,13 @@ export type OrderItem = {
   /**
    * Extra free units of the same SKU to ship (BOGO). Not charged.
    * Omitted or 0 on orders placed without the promotion.
+   * Kits always ship with freeQty 0.
    */
   freeQty?: number;
+  /**
+   * `kit` is 10 vials of `sku` sold as one line. Omitted/`single` is one vial.
+   */
+  pack?: "single" | "kit";
   unitPrice: number;
 };
 

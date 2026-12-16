@@ -1,4 +1,6 @@
 import { getProductBySlug, getVariant, productDisplayName } from "@/data/products";
+import { kitUnitPrice } from "@/lib/kits/pricing";
+import { KIT_PACK_LABEL, normalizePack } from "@/lib/kits/public";
 import { getSiteUrl } from "@/lib/seo/siteUrl";
 import { SAVED_CART_CURRENCY } from "./constants";
 import type { CartLineInput, SavedCartItem } from "./types";
@@ -11,7 +13,10 @@ function absoluteImageUrl(path: string): string {
   return `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
-export function snapshotCartItems(lines: CartLineInput[]): {
+export function snapshotCartItems(
+  lines: CartLineInput[],
+  options: { kitMultiplier?: number } = {},
+): {
   items: SavedCartItem[];
   subtotal: number;
   droppedCount: number;
@@ -30,14 +35,31 @@ export function snapshotCartItems(lines: CartLineInput[]): {
       droppedCount += 1;
       continue;
     }
+    const pack = normalizePack(line.pack);
+    let unitPrice = variant.price;
+    let name = productDisplayName(product);
+    if (pack === "kit") {
+      const kitPrice = kitUnitPrice(
+        product.slug,
+        variant.size,
+        options.kitMultiplier,
+      );
+      if (kitPrice === null) {
+        droppedCount += 1;
+        continue;
+      }
+      unitPrice = kitPrice;
+      name = `${productDisplayName(product)} · ${KIT_PACK_LABEL}`;
+    }
     items.push({
       slug: product.slug,
       size: variant.size,
       sku: variant.sku,
-      name: productDisplayName(product),
+      name,
       quantity: qty,
-      unitPrice: variant.price,
+      unitPrice,
       imageUrl: absoluteImageUrl(variant.image),
+      ...(pack === "kit" ? { pack } : {}),
     });
   }
   const subtotal = items.reduce(

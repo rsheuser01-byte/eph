@@ -119,6 +119,9 @@ export const RATE_LIMITS = {
   adminInventory: { limit: 60, windowMs: 10 * 60_000 },
   adminFulfillment: { limit: 60, windowMs: 10 * 60_000 },
   adminPromos: { limit: 60, windowMs: 10 * 60_000 },
+  adminSettings: { limit: 30, windowMs: 10 * 60_000 },
+  /** Public kit list prices (no costs / multiplier). */
+  kitPrices: { limit: 120, windowMs: 60_000 },
   /** Restock notify form on product pages. */
   stockNotify: { limit: 10, windowMs: 10 * 60_000 },
   /** Homepage newsletter signup popup. */

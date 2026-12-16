@@ -45,7 +45,7 @@ export function toEmailItems(cart: SavedCart): AbandonedCartEmailItem[] {
   return cart.items.map((item) => ({
     productId: item.slug,
     name: item.name,
-    option: item.size,
+    option: item.pack === "kit" ? `${item.size} · Kit (10 vials)` : item.size,
     quantity: item.quantity,
     unitPrice: item.unitPrice,
     imageUrl: item.imageUrl,

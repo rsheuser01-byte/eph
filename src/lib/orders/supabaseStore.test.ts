@@ -158,6 +158,30 @@ describe("supabase order store", () => {
     expect(saved?.paymentStatus).toBe("approved");
   });
 
+  it("persists kit pack and zero freeQty on order items", async () => {
+    const store = createSupabaseOrderStore(
+      createMockClient(state) as never,
+    );
+    const order = makeOrder("EPH-KIT", "2026-01-01T00:00:00.000Z");
+    order.items = [
+      {
+        sku: "GLP-3-15MG",
+        name: "GLP-3",
+        size: "15mg",
+        qty: 1,
+        pack: "kit",
+        freeQty: 0,
+        unitPrice: 276.25,
+      },
+    ];
+    await store.save(order);
+    expect(state.order_items[0]?.pack).toBe("kit");
+    expect(state.order_items[0]?.free_qty).toBe(0);
+    const saved = await store.get("EPH-KIT");
+    expect(saved?.items[0]?.pack).toBe("kit");
+    expect(saved?.items[0]?.freeQty).toBe(0);
+  });
+
   it("persists BOGO freeQty on order items", async () => {
     const store = createSupabaseOrderStore(
       createMockClient(state) as never,

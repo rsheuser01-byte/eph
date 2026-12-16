@@ -126,7 +126,9 @@ export async function upsertSavedCart(
 ): Promise<UpsertSavedCartResult> {
   const { store, sendWebhook, nowMs } = resolveDeps(deps);
   const token = sessionToken?.trim() || generateSessionToken();
-  const { items, subtotal } = snapshotCartItems(lines);
+  const { getKitMultiplier } = await import("@/lib/kits/settings");
+  const kitMultiplier = await getKitMultiplier();
+  const { items, subtotal } = snapshotCartItems(lines, { kitMultiplier });
 
   let cart = await store.getBySessionHash(hashToken(token));
   if (!cart) {

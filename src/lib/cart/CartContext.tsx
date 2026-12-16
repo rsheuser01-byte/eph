@@ -18,9 +18,11 @@ import {
   resolveLines,
   sanitizeLines,
   updateQty,
+  type KitPriceMap,
 } from "./cart";
 import type { CartLine, ResolvedCartLine } from "./types";
 import { scheduleAbandonedCartSync } from "@/lib/abandonedCart/clientSync";
+import { normalizePack, type PurchasePack } from "@/lib/kits/public";
 
 const STORAGE_KEY = "eph-cart";
 
@@ -31,9 +33,23 @@ type CartContextValue = {
   subtotal: number;
   isOpen: boolean;
   bogoEnabled: boolean;
-  add: (slug: string, size: string, qty?: number, maxQty?: number) => void;
-  setQty: (slug: string, size: string, qty: number, maxQty?: number) => void;
-  remove: (slug: string, size: string) => void;
+  kitPrices: KitPriceMap;
+  add: (
+    slug: string,
+    size: string,
+    qty?: number,
+    maxQty?: number,
+    pack?: PurchasePack,
+    displayKitPrice?: number,
+  ) => void;
+  setQty: (
+    slug: string,
+    size: string,
+    qty: number,
+    maxQty?: number,
+    pack?: PurchasePack,
+  ) => void;
+  remove: (slug: string, size: string, pack?: PurchasePack) => void;
   replace: (next: CartLine[]) => void;
   clear: () => void;
   clampToAvailability: (
@@ -56,12 +72,21 @@ function readStored(): CartLine[] {
       return [];
     }
     return sanitizeLines(
-      parsed.filter(
-        (item): item is CartLine =>
-          typeof item?.slug === "string" &&
-          typeof item?.size === "string" &&
-          typeof item?.qty === "number",
-      ),
+      parsed.filter((item): item is CartLine => {
+        if (
+          typeof item?.slug !== "string" ||
+          typeof item?.size !== "string" ||
+          typeof item?.qty !== "number"
+        ) {
+          return false;
+        }
+        return true;
+      }).map((item) => ({
+        slug: item.slug,
+        size: item.size,
+        qty: item.qty,
+        pack: normalizePack(item.pack),
+      })),
     );
   } catch {
     return [];
@@ -76,6 +101,7 @@ export function CartProvider({
   bogoEnabled?: boolean;
 }) {
   const [lines, setLines] = useState<CartLine[]>([]);
+  const [kitPrices, setKitPrices] = useState<KitPriceMap>({});
   const [isOpen, setIsOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const hasSyncedRef = useRef(false);
@@ -83,6 +109,43 @@ export function CartProvider({
   useEffect(() => {
     setLines(readStored());
     setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadKitPrices() {
+      try {
+        const response = await fetch("/api/kit-prices", { cache: "no-store" });
+        if (!response.ok) {
+          return;
+        }
+        const json = (await response.json()) as {
+          prices?: Array<{ slug: string; size: string; kitPrice: number }>;
+        };
+        if (cancelled || !Array.isArray(json.prices)) {
+          return;
+        }
+        const next: KitPriceMap = {};
+        for (const row of json.prices) {
+          if (
+            typeof row?.slug === "string" &&
+            typeof row?.size === "string" &&
+            typeof row?.kitPrice === "number"
+          ) {
+            next[`${row.slug}::${row.size}`] = row.kitPrice;
+          }
+        }
+        if (!cancelled) {
+          setKitPrices(next);
+        }
+      } catch {
+        // Display falls back until checkout recomputes server-side.
+      }
+    }
+    void loadKitPrices();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -105,23 +168,51 @@ export function CartProvider({
   }, [lines, hydrated]);
 
   const add = useCallback(
-    (slug: string, size: string, qty = 1, maxQty?: number) => {
-      setLines((current) => addLine(current, slug, size, qty, maxQty));
+    (
+      slug: string,
+      size: string,
+      qty = 1,
+      maxQty?: number,
+      pack: PurchasePack = "single",
+      displayKitPrice?: number,
+    ) => {
+      if (
+        pack === "kit" &&
+        typeof displayKitPrice === "number" &&
+        Number.isFinite(displayKitPrice)
+      ) {
+        setKitPrices((current) => ({
+          ...current,
+          [`${slug}::${size}`]: displayKitPrice,
+        }));
+      }
+      setLines((current) => addLine(current, slug, size, qty, maxQty, pack));
       setIsOpen(true);
     },
     [],
   );
 
   const setQty = useCallback(
-    (slug: string, size: string, qty: number, maxQty?: number) => {
-      setLines((current) => updateQty(current, slug, size, qty, maxQty));
+    (
+      slug: string,
+      size: string,
+      qty: number,
+      maxQty?: number,
+      pack: PurchasePack = "single",
+    ) => {
+      setLines((current) =>
+        updateQty(current, slug, size, qty, maxQty, pack),
+      );
     },
     [],
   );
 
-  const remove = useCallback((slug: string, size: string) => {
-    setLines((current) => removeLine(current, slug, size));
-  }, []);
+  const remove = useCallback(
+    (slug: string, size: string, pack: PurchasePack = "single") => {
+      setLines((current) => removeLine(current, slug, size, pack));
+    },
+    [],
+  );
 
   const replace = useCallback((next: CartLine[]) => {
     setLines(sanitizeLines(next));
@@ -130,7 +221,7 @@ export function CartProvider({
   const clampToAvailability = useCallback(
     (availability: Record<string, number | null>) => {
       setLines((current) => {
-        const resolved = resolveLines(current);
+        const resolved = resolveLines(current, kitPrices);
         return clampResolvedLinesToStock(
           current,
           resolved,
@@ -139,7 +230,7 @@ export function CartProvider({
         );
       });
     },
-    [bogoEnabled],
+    [bogoEnabled, kitPrices],
   );
 
   const clear = useCallback(() => {
@@ -155,14 +246,20 @@ export function CartProvider({
   const openCart = useCallback(() => setIsOpen(true), []);
   const closeCart = useCallback(() => setIsOpen(false), []);
 
+  const resolved = useMemo(
+    () => resolveLines(lines, kitPrices),
+    [lines, kitPrices],
+  );
+
   const value = useMemo<CartContextValue>(
     () => ({
       lines,
-      resolved: resolveLines(lines),
-      count: cartCount(lines),
-      subtotal: cartSubtotal(lines),
+      resolved,
+      count: cartCount(lines, kitPrices),
+      subtotal: cartSubtotal(lines, kitPrices),
       isOpen,
       bogoEnabled,
+      kitPrices,
       add,
       setQty,
       remove,
@@ -174,6 +271,8 @@ export function CartProvider({
     }),
     [
       lines,
+      resolved,
+      kitPrices,
       isOpen,
       bogoEnabled,
       add,
