@@ -127,6 +127,29 @@ describe("processExpiredReservations", () => {
     expect(expire).not.toHaveBeenCalled();
   });
 
+  it("does not expire or decrement pending Zelle orders", async () => {
+    const expire = vi.fn();
+    const commit = vi.fn();
+    const result = await processExpiredReservations({
+      orderStore: {
+        name: "memory",
+        async get() {
+          return makeOrder({ provider: "zelle" });
+        },
+        async save() {},
+        async list() {
+          return [];
+        },
+      },
+      listExpiredOrderIds: async () => ["ord_1"],
+      expire,
+      commit,
+    });
+    expect(result.skipped).toBe(1);
+    expect(expire).not.toHaveBeenCalled();
+    expect(commit).not.toHaveBeenCalled();
+  });
+
   it("skips expiration when Stripe session is still open", async () => {
     const expire = vi.fn();
     const result = await processExpiredReservations({

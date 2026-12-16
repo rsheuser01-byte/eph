@@ -12,10 +12,7 @@ import { formatUSD, orderTotals } from "@/lib/checkout/pricing";
 import { productDisplayName } from "@/data/products";
 import { researchUseAttestationText } from "@/data/site";
 import { BogoFreeBadge } from "@/components/BogoFreeBadge";
-import {
-  StripeCheckoutCtaTrust,
-  StripeCheckoutTrust,
-} from "@/components/checkout/StripeCheckoutTrust";
+import { ZellePaymentInstructions } from "@/components/checkout/ZellePaymentInstructions";
 import { AddressFields } from "@/components/checkout/AddressFields";
 
 const inputClass =
@@ -33,10 +30,6 @@ const initialForm = {
   state: "",
   zip: "",
   country: "US",
-  cardNumber: "",
-  expiryMonth: "",
-  expiryYear: "",
-  cvv: "",
 };
 
 function checkoutErrorMessage(code: string | null): string | null {
@@ -69,12 +62,6 @@ function CheckoutForm() {
     [resolved],
   );
   const baseTotals = orderTotals(subtotal);
-  const provider = (process.env.NEXT_PUBLIC_PAYMENT_PROVIDER ?? "mock").toLowerCase();
-  const isStripe = provider === "stripe";
-  const isTestHosted = provider === "mock-hpp";
-  const isHosted =
-    isStripe || isTestHosted || provider === "bankful-hpp";
-  const requiresCard = !isHosted;
 
   const [form, setForm] = useState(initialForm);
   const [addressReady, setAddressReady] = useState(true);
@@ -287,16 +274,6 @@ function CheckoutForm() {
               zip: form.zip,
               country: form.country,
             },
-          ...(requiresCard
-            ? {
-                card: {
-                  number: form.cardNumber,
-                  expiryMonth: form.expiryMonth,
-                  expiryYear: form.expiryYear,
-                  cvv: form.cvv,
-                },
-              }
-            : {}),
         }),
       });
 
@@ -304,18 +281,14 @@ function CheckoutForm() {
         status?: string;
         orderId?: string;
         lookupToken?: string;
-        redirectUrl?: string;
         error?: string;
       };
 
-      if (data.redirectUrl) {
-        // Keep cart until payment is confirmed on the success page.
-        window.location.href = data.redirectUrl;
-        return;
-      }
-
-      if (!response.ok || data.status !== "approved") {
-        setError(data.error ?? "Payment could not be completed.");
+      if (
+        !response.ok ||
+        (data.status !== "awaiting_payment" && data.status !== "approved")
+      ) {
+        setError(data.error ?? "Order could not be placed.");
         return;
       }
 
@@ -354,14 +327,6 @@ function CheckoutForm() {
       <h1 className="font-display mt-4 text-4xl font-semibold tracking-tight text-ink sm:text-6xl">
         Complete your order
       </h1>
-      {isTestHosted ? (
-        <p className="mt-6 max-w-2xl border border-accent/40 bg-accent/10 px-4 py-3 text-sm leading-relaxed text-ink">
-          Test checkout is on for this machine. Stripe keys are not configured,
-          so payment is simulated and you will not be sent to Stripe. No card
-          is charged and no confirmation email is sent.
-        </p>
-      ) : null}
-
       <form
         onSubmit={handleSubmit}
         className="mt-14 grid gap-14 lg:grid-cols-[1.5fr_1fr]"
@@ -442,53 +407,7 @@ function CheckoutForm() {
             </div>
           </section>
 
-          {requiresCard ? (
-            <section>
-              <h2 className="font-display text-2xl font-semibold tracking-tight text-ink">
-                Payment
-              </h2>
-              <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                <input
-                  className={`${inputClass} sm:col-span-2`}
-                  placeholder="Card number"
-                  inputMode="numeric"
-                  autoComplete="cc-number"
-                  required
-                  value={form.cardNumber}
-                  onChange={(e) => update("cardNumber", e.target.value)}
-                />
-                <input
-                  className={inputClass}
-                  placeholder="Exp. month (MM)"
-                  inputMode="numeric"
-                  autoComplete="cc-exp-month"
-                  required
-                  value={form.expiryMonth}
-                  onChange={(e) => update("expiryMonth", e.target.value)}
-                />
-                <input
-                  className={inputClass}
-                  placeholder="Exp. year (YYYY)"
-                  inputMode="numeric"
-                  autoComplete="cc-exp-year"
-                  required
-                  value={form.expiryYear}
-                  onChange={(e) => update("expiryYear", e.target.value)}
-                />
-                <input
-                  className={inputClass}
-                  placeholder="CVV"
-                  inputMode="numeric"
-                  autoComplete="cc-csc"
-                  required
-                  value={form.cvv}
-                  onChange={(e) => update("cvv", e.target.value)}
-                />
-              </div>
-            </section>
-          ) : (
-            <StripeCheckoutTrust preview={isTestHosted} />
-          )}
+          <ZellePaymentInstructions amountDue={displayTotal} />
 
           <label className="flex items-start gap-3 text-sm leading-relaxed text-ink-soft">
             <input
@@ -517,7 +436,7 @@ function CheckoutForm() {
           ) : null}
         </div>
 
-        <aside className="h-fit border border-line bg-bg-elevated p-8">
+        <aside className="h-fit min-w-0 border border-line bg-bg-elevated p-5 sm:p-8">
           <p className="label !text-ink">Order</p>
           <div className="mt-6 flex flex-col gap-3">
             {resolved.map(({ variant, product, line, lineTotal }) => (
@@ -620,8 +539,8 @@ function CheckoutForm() {
             <p className="mt-2 text-[0.7rem] text-red-600">{taxError}</p>
           ) : (
             <p className="mt-2 text-[0.7rem] text-ink-soft/80">
-              Tax is calculated from your shipping address and confirmed at
-              payment.
+              Tax is calculated from your shipping address and confirmed when
+              you place the order.
             </p>
           )}
           <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
@@ -632,35 +551,24 @@ function CheckoutForm() {
               {formatUSD(displayTotal)}
             </span>
           </div>
+          <p className="mt-5 text-sm leading-relaxed text-ink">
+            Send payment by Zelle to 502-295-5792 and put your order ID in the
+            memo/payment reference. We&apos;ll ship once the funds have cleared.
+          </p>
           <button
             type="submit"
             disabled={
               submitting || !researchAck || !addressReady || Boolean(taxError)
             }
-            className="btn btn-primary btn-arrow mt-7 w-full disabled:cursor-not-allowed disabled:opacity-50"
+            className="btn btn-primary btn-arrow mt-5 w-full min-h-12 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {submitting
-              ? "Processing…"
-              : isHosted
-                ? "Continue to secure payment"
-                : `Pay ${formatUSD(displayTotal)}`}
+            {submitting ? "Placing order…" : "Place order"}
           </button>
-          {isHosted ? (
-            <>
-              <StripeCheckoutCtaTrust />
-              <p className="mt-4 text-[0.7rem] leading-relaxed text-ink-soft/80">
-                {isTestHosted
-                  ? "Test mode: this button confirms the order locally and does not open Stripe."
-                  : "You will complete payment on Stripe’s secure page, then return here for order status."}
-              </p>
-            </>
-          ) : (
-            <p className="mt-4 text-[0.7rem] leading-relaxed text-ink-soft/80">
-              Research use only. By ordering you certify these materials are for
-              legitimate laboratory research and will not be administered to
-              humans or animals.
-            </p>
-          )}
+          <p className="mt-4 text-[0.7rem] leading-relaxed text-ink-soft/80">
+            Research use only. By ordering you certify these materials are for
+            legitimate laboratory research and will not be administered to
+            humans or animals.
+          </p>
         </aside>
       </form>
     </div>

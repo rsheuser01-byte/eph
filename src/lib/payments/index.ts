@@ -5,33 +5,34 @@ import {
 } from "./bankful";
 import { createMockHppProvider, createMockProvider } from "./mock";
 import { createStripeProvider, verifyStripeCheckout } from "./stripe";
+import { createZelleProvider } from "./zelle";
+import { CHECKOUT_PAYMENT_PROVIDER } from "./zelleInstructions";
 import type { PaymentProvider, PaymentVerification } from "./types";
-import {
-  ProductionConfigurationError,
-  isProductionRuntime,
-} from "@/lib/config/productionReadiness";
 
-const HOSTED_PROVIDERS = new Set(["stripe", "bankful-hpp", "mock-hpp"]);
+const CARDLESS_PROVIDERS = new Set([
+  "stripe",
+  "bankful-hpp",
+  "mock-hpp",
+  "zelle",
+]);
 
-export function getPaymentProvider(): PaymentProvider {
-  const provider = (process.env.PAYMENT_PROVIDER ?? "mock").toLowerCase();
+/**
+ * New checkouts always use Zelle. Production Vercel still has
+ * PAYMENT_PROVIDER=stripe; ignore it so customers cannot reach Stripe.
+ */
+export function getCheckoutPaymentProvider(): PaymentProvider {
+  return createZelleProvider();
+}
 
-  if (isProductionRuntime() && provider !== "stripe") {
-    console.error(
-      "[config] blocked unsafe PAYMENT_PROVIDER in production",
-      provider,
-    );
-    throw new ProductionConfigurationError([
-      {
-        key: "PAYMENT_PROVIDER",
-        message:
-          "Production requires PAYMENT_PROVIDER=stripe; mock and on-site card capture are disabled.",
-        severity: "error",
-      },
-    ]);
-  }
-
+/**
+ * Resolve a stored `orders.provider` for refunds/cancels of existing orders.
+ * Stripe remains available so historical card orders can still be refunded.
+ */
+export function getPaymentProviderByName(name: string): PaymentProvider {
+  const provider = name.trim().toLowerCase() || CHECKOUT_PAYMENT_PROVIDER;
   switch (provider) {
+    case "zelle":
+      return createZelleProvider();
     case "stripe":
       return createStripeProvider();
     case "bankful":
@@ -43,12 +44,17 @@ export function getPaymentProvider(): PaymentProvider {
     case "mock":
       return createMockProvider();
     default:
-      throw new Error(`Unknown PAYMENT_PROVIDER: ${provider}`);
+      throw new Error(`Unknown payment provider: ${provider}`);
   }
 }
 
+/** Always the checkout provider (Zelle). Do not use for historical refunds. */
+export function getPaymentProvider(): PaymentProvider {
+  return getCheckoutPaymentProvider();
+}
+
 export function paymentProviderRequiresCard(providerName: string): boolean {
-  return !HOSTED_PROVIDERS.has(providerName);
+  return !CARDLESS_PROVIDERS.has(providerName.toLowerCase());
 }
 
 export async function verifyPaymentTransaction(input: {
@@ -57,10 +63,17 @@ export async function verifyPaymentTransaction(input: {
   provider?: string;
 }): Promise<PaymentVerification> {
   const name = (
-    input.provider ??
-    process.env.PAYMENT_PROVIDER ??
-    "mock"
+    input.provider ?? CHECKOUT_PAYMENT_PROVIDER
   ).toLowerCase();
+
+  if (name === "zelle") {
+    return {
+      verified: false,
+      status: "pending",
+      skipExpire: true,
+      message: "Zelle payments are confirmed manually.",
+    };
+  }
 
   if (name === "stripe") {
     return verifyStripeCheckout(input);

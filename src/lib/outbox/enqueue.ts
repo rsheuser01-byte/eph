@@ -4,6 +4,7 @@ import { markSavedCartConvertedSafe } from "@/lib/abandonedCart/service";
 import {
   ORDER_CANCELLED_EVENT,
   ORDER_PAID_EVENT,
+  ORDER_PLACED_EVENT,
   ORDER_REFUNDED_EVENT,
   ORDER_SHIPPED_EVENT,
 } from "./types";
@@ -18,6 +19,23 @@ async function flushOutbox(): Promise<void> {
   } catch (error) {
     console.error("[outbox] immediate process failed", error);
   }
+}
+
+/**
+ * Enqueue the Zelle placement email (instructions), then send immediately.
+ * Does not run paid-side effects (inventory, confirmation-of-payment).
+ */
+export async function enqueueOrderPlaced(orderId: string): Promise<void> {
+  const store = getOutboxStore();
+  await store.enqueue({
+    eventType: ORDER_PLACED_EVENT,
+    aggregateId: orderId,
+    payload: {
+      orderId,
+      enqueuedAt: new Date().toISOString(),
+    },
+  });
+  await flushOutbox();
 }
 
 /**

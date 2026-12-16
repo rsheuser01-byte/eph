@@ -40,6 +40,7 @@ export async function loadPublicOrderStatus(
     order.orderId,
     order.paymentStatus,
     order.fulfillmentStatus,
+    { provider: order.provider, amountDue: order.total },
   );
   const reviewInvitation = buildTrustpilotInvitation(order);
   if (!reviewInvitation) {

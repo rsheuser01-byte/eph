@@ -4,6 +4,7 @@ import type { EmailMessage } from "@/lib/email/types";
 import {
   buildCustomerConfirmation,
   buildStoreNotification,
+  buildZellePlacementEmail,
 } from "@/lib/email/orderConfirmation";
 import {
   buildCancelledEmail,
@@ -20,6 +21,7 @@ import { getEmailDeliveryStore, getOutboxStore } from "./store";
 import {
   ORDER_CANCELLED_EVENT,
   ORDER_PAID_EVENT,
+  ORDER_PLACED_EVENT,
   ORDER_REFUNDED_EVENT,
   ORDER_SHIPPED_EVENT,
   OUTBOX_MAX_ATTEMPTS,
@@ -98,6 +100,26 @@ function requireOrder(
     );
   }
   return order;
+}
+
+async function handleOrderPlaced(
+  event: OutboxEventRecord,
+  deps: Required<
+    Pick<
+      ProcessOutboxDeps,
+      "emailDeliveries" | "orderStore" | "send" | "log"
+    >
+  >,
+): Promise<void> {
+  const orderId = String(event.payload.orderId ?? event.aggregateId);
+  const order = requireOrder(await deps.orderStore.get(orderId), orderId);
+  await sendOnce(
+    deps.emailDeliveries,
+    "order.placed.customer",
+    orderId,
+    buildZellePlacementEmail(orderEmailData(order)),
+    deps.send,
+  );
 }
 
 async function handleOrderPaid(
@@ -273,6 +295,9 @@ export async function processOutbox(
     result.processed += 1;
     try {
       switch (event.eventType) {
+        case ORDER_PLACED_EVENT:
+          await handleOrderPlaced(event, handlerDeps);
+          break;
         case ORDER_PAID_EVENT:
           await handleOrderPaid(event, handlerDeps);
           break;

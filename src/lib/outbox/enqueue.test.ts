@@ -14,6 +14,7 @@ vi.mock("./processOutbox", () => ({
 import {
   enqueueOrderCancelled,
   enqueueOrderPaid,
+  enqueueOrderPlaced,
   enqueueOrderRefunded,
   enqueueOrderShipped,
 } from "./enqueue";
@@ -27,6 +28,17 @@ describe("enqueue outbox flush", () => {
       retried: 0,
       failed: 0,
     });
+  });
+
+  it("sends Zelle instructions immediately after enqueueing order.placed", async () => {
+    await enqueueOrderPlaced("EPH-1");
+    expect(enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "order.placed",
+        aggregateId: "EPH-1",
+      }),
+    );
+    expect(processOutbox).toHaveBeenCalledTimes(1);
   });
 
   it("sends confirmation immediately after enqueueing order.paid", async () => {

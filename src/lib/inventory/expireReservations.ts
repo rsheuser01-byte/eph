@@ -102,6 +102,12 @@ export async function processExpiredReservations(
       }
 
       if (order.paymentStatus === "pending") {
+        if (order.provider === "zelle") {
+          // Zelle holds no reservations at placement. Do not expire or decrement.
+          result.skipped += 1;
+          continue;
+        }
+
         if (order.transactionId) {
           const isBankful = order.provider.startsWith("bankful");
           if (isBankful && !process.env.BANKFUL_STATUS_TRANSACTION_TYPE?.trim()) {

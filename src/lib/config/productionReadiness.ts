@@ -64,37 +64,21 @@ export function assessProductionConfig(
 
   requireNonEmpty(
     "NEXT_PUBLIC_SITE_URL",
-    "Canonical site URL is required for Stripe Checkout return URLs.",
+    "Canonical site URL is required for order emails and absolute links.",
     issues,
   );
 
-  const paymentProvider = env("PAYMENT_PROVIDER").toLowerCase() || "mock";
-  if (paymentProvider !== "stripe") {
-    issues.push({
-      key: "PAYMENT_PROVIDER",
-      message:
-        "Production checkout requires PAYMENT_PROVIDER=stripe (mock and on-site card capture are disabled).",
-      severity: "error",
-    });
-  }
-
-  const publicPayment = env("NEXT_PUBLIC_PAYMENT_PROVIDER").toLowerCase();
-  if (publicPayment && publicPayment !== "stripe") {
-    issues.push({
-      key: "NEXT_PUBLIC_PAYMENT_PROVIDER",
-      message: "NEXT_PUBLIC_PAYMENT_PROVIDER should be stripe in production.",
-      severity: "error",
-    });
-  }
-
+  // Checkout is hardcoded to Zelle. PAYMENT_PROVIDER / NEXT_PUBLIC_PAYMENT_PROVIDER
+  // are ignored so leftover Vercel stripe values cannot reopen card checkout.
+  // Stripe keys remain required so historical card orders can still be refunded.
   requireNonEmpty(
     "STRIPE_SECRET_KEY",
-    "Stripe secret key is required (prefer a restricted key).",
+    "Stripe secret key is required for refunds of past card orders (prefer a restricted key).",
     issues,
   );
   requireNonEmpty(
     "STRIPE_WEBHOOK_SECRET",
-    "Stripe webhook signing secret is required.",
+    "Stripe webhook signing secret is required for past card-order events.",
     issues,
   );
 

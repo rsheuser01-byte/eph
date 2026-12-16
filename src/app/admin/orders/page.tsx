@@ -125,6 +125,16 @@ export default async function AdminOrdersPage() {
                   order.paymentStatus === "partially_refunded"
                 }
                 canFulfill={order.paymentStatus === "approved"}
+                canMarkPaid={
+                  order.provider === "zelle" &&
+                  (order.paymentStatus === "pending" ||
+                    order.paymentStatus === "review_required")
+                }
+                canCancel={
+                  (order.paymentStatus === "pending" ||
+                    order.paymentStatus === "review_required") &&
+                  order.fulfillmentStatus !== "cancelled"
+                }
                 fulfillmentStatus={order.fulfillmentStatus}
                 paymentStatus={order.paymentStatus}
                 carrier={order.carrier}

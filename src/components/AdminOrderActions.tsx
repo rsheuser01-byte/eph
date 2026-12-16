@@ -7,6 +7,8 @@ type Props = {
   orderId: string;
   canRefund: boolean;
   canFulfill: boolean;
+  canMarkPaid: boolean;
+  canCancel: boolean;
   fulfillmentStatus: string;
   paymentStatus: string;
   carrier?: string;
@@ -18,6 +20,8 @@ export function AdminOrderActions({
   orderId,
   canRefund,
   canFulfill,
+  canMarkPaid,
+  canCancel,
   fulfillmentStatus,
   paymentStatus,
   carrier = "",
@@ -110,6 +114,30 @@ export function AdminOrderActions({
       ) : null}
 
       <div className="flex flex-wrap gap-2">
+        {canMarkPaid ? (
+          <button
+            type="button"
+            disabled={pending}
+            className="btn btn-ghost border-ink text-ink !py-2 !text-[0.68rem]"
+            onClick={() =>
+              run(`/api/admin/orders/${encodeURIComponent(orderId)}/paid`, {})
+            }
+          >
+            Mark paid
+          </button>
+        ) : null}
+        {canCancel && !showShipForm ? (
+          <button
+            type="button"
+            disabled={pending}
+            className="btn btn-ghost border-ink text-ink !py-2 !text-[0.68rem]"
+            onClick={() =>
+              run(`/api/admin/orders/${encodeURIComponent(orderId)}/cancel`, {})
+            }
+          >
+            Cancel order
+          </button>
+        ) : null}
         {showShipForm ? (
           <>
             <button

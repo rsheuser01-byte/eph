@@ -1,6 +1,12 @@
 import { formatPaidFreeQty } from "@/lib/checkout/bogo";
 import { formatUSD } from "@/lib/checkout/pricing";
 import type { BillingInfo, OrderItem } from "@/lib/payments/types";
+import {
+  ZELLE_INSTRUCTIONS,
+  ZELLE_PHONE,
+  ZELLE_SHIP_NOTE,
+  ZELLE_STEPS,
+} from "@/lib/payments/zelleInstructions";
 import type { EmailMessage } from "./types";
 import {
   emailSupportFooterText,
@@ -175,4 +181,95 @@ export function buildStoreNotification(
     heading,
     intro,
   );
+}
+
+function zelleStepsText(): string {
+  return ZELLE_STEPS.map((step, index) => `${index + 1}. ${step}`).join("\n");
+}
+
+function zelleStepsHtml(): string {
+  const items = ZELLE_STEPS.map(
+    (step) =>
+      `<li style="margin:0 0 8px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#0a1628;">${escapeEmailHtml(
+        step,
+      )}</li>`,
+  ).join("");
+  return `<ol style="margin:0 0 16px;padding-left:20px;">${items}</ol>`;
+}
+
+/** Customer email at Zelle order creation — instructions, not a paid confirmation. */
+export function buildZellePlacementEmail(data: OrderEmailData): EmailMessage {
+  const heading = `Order received — ${data.orderId}`;
+  const intro = `We received your ${data.siteName} order. Pay by Zelle using the steps below. ${ZELLE_SHIP_NOTE}`;
+  const extraText = [
+    ZELLE_INSTRUCTIONS,
+    "",
+    `Zelle number: ${ZELLE_PHONE}`,
+    `Amount due: ${formatUSD(data.total)}`,
+    `Order ID: ${data.orderId}`,
+    "",
+    "How to pay:",
+    zelleStepsText(),
+    "",
+    ZELLE_SHIP_NOTE,
+  ].join("\n");
+
+  const extraHtml = `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;background-color:#f0f4f8;border:1px solid #e2e8f0;">
+      <tr>
+        <td style="padding:16px 18px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55;color:#0a1628;">
+          <p style="margin:0 0 12px;">${escapeEmailHtml(ZELLE_INSTRUCTIONS)}</p>
+          <p style="margin:0 0 8px;">Zelle number: <strong>${escapeEmailHtml(
+            ZELLE_PHONE,
+          )}</strong></p>
+          <p style="margin:0 0 8px;">Amount due: <strong>${formatUSD(
+            data.total,
+          )}</strong></p>
+          <p style="margin:0;">Order ID: <strong style="color:#00a0ec;">${escapeEmailHtml(
+            data.orderId,
+          )}</strong></p>
+        </td>
+      </tr>
+    </table>
+    <p style="margin:0 0 8px;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#5a6a7e;">How to pay</p>
+    ${zelleStepsHtml()}
+    <p style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#0a1628;">${escapeEmailHtml(
+      ZELLE_SHIP_NOTE,
+    )}</p>`;
+
+  const bodyHtml = `${extraHtml}${orderBodyHtml(data)}`;
+  const text = [
+    data.siteName,
+    "",
+    heading,
+    intro,
+    "",
+    extraText,
+    "",
+    `Order reference: ${data.orderId}`,
+    "",
+    itemsText(data.items),
+    "",
+    `Subtotal: ${formatUSD(data.subtotal)}`,
+    `Shipping: ${shippingLabel(data.shipping)}`,
+    `Tax: ${formatUSD(data.tax ?? 0)}`,
+    `Total: ${formatUSD(data.total)}`,
+    "",
+    "Ship to:",
+    addressText(data.customer),
+    "",
+    emailSupportFooterText(),
+  ].join("\n");
+
+  return {
+    to: data.customer.email,
+    subject: `${data.siteName} order received — ${data.orderId}`,
+    html: wrapTransactionalEmailHtml({
+      siteName: data.siteName,
+      heading,
+      intro,
+      bodyHtml,
+    }),
+    text,
+  };
 }

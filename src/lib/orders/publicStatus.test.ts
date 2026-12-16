@@ -33,6 +33,18 @@ describe("publicStatusFromPayment", () => {
     expect(status.poll).toBe(true);
   });
 
+  it("maps pending Zelle orders to payment instructions", () => {
+    const status = publicStatusFromPayment("EPH-1", "pending", "unfulfilled", {
+      provider: "zelle",
+      amountDue: 81.99,
+    });
+    expect(status.headline).toBe("Send payment by Zelle");
+    expect(status.message).toContain("502-295-5792");
+    expect(status.amountDue).toBe(81.99);
+    expect(status.zelle?.phone).toBe("502-295-5792");
+    expect(status.poll).toBe(true);
+  });
+
   it("maps review_required distinctly", () => {
     const status = publicStatusFromPayment(
       "ord_1",

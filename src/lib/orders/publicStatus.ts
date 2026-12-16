@@ -1,6 +1,19 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { FulfillmentStatus, PaymentStatus } from "@/lib/orders/types";
 import type { TrustpilotInvitation } from "@/lib/trustpilot/invitation";
+import {
+  ZELLE_INSTRUCTIONS,
+  ZELLE_PHONE,
+  ZELLE_SHIP_NOTE,
+  ZELLE_STEPS,
+} from "@/lib/payments/zelleInstructions";
+
+export type PublicZelleDetails = {
+  phone: string;
+  instructions: string;
+  steps: readonly string[];
+  shipNote: string;
+};
 
 export type PublicOrderStatus = {
   orderId: string;
@@ -10,6 +23,9 @@ export type PublicOrderStatus = {
   message: string;
   /** True when the client should keep polling. */
   poll: boolean;
+  /** Token-gated amount due for unpaid Zelle orders. */
+  amountDue?: number;
+  zelle?: PublicZelleDetails;
   /** Token-gated Trustpilot invite fields for the order owner after payment. */
   reviewInvitation?: TrustpilotInvitation;
 };
@@ -41,7 +57,10 @@ export function publicStatusFromPayment(
   orderId: string,
   paymentStatus: PaymentStatus,
   fulfillmentStatus: FulfillmentStatus,
+  extras: { provider?: string; amountDue?: number } = {},
 ): PublicOrderStatus {
+  const isZelle = (extras.provider ?? "").toLowerCase() === "zelle";
+
   switch (paymentStatus) {
     case "approved":
     case "partially_refunded":
@@ -80,6 +99,23 @@ export function publicStatusFromPayment(
       };
     }
     case "pending":
+      if (isZelle) {
+        return {
+          orderId,
+          paymentStatus,
+          fulfillmentStatus,
+          headline: "Send payment by Zelle",
+          message: ZELLE_INSTRUCTIONS,
+          poll: true,
+          amountDue: extras.amountDue,
+          zelle: {
+            phone: ZELLE_PHONE,
+            instructions: ZELLE_INSTRUCTIONS,
+            steps: ZELLE_STEPS,
+            shipNote: ZELLE_SHIP_NOTE,
+          },
+        };
+      }
       return {
         orderId,
         paymentStatus,
