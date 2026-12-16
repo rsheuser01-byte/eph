@@ -19,6 +19,7 @@ export type OutboxInsert = {
   payload: Record<string, unknown>;
 };
 
+export const ORDER_PLACED_EVENT = "order.placed";
 export const ORDER_PAID_EVENT = "order.paid";
 export const ORDER_SHIPPED_EVENT = "order.shipped";
 export const ORDER_REFUNDED_EVENT = "order.refunded";

@@ -25,7 +25,7 @@ vi.mock("@/lib/orders", () => ({
 }));
 
 vi.mock("@/lib/payments", () => ({
-  getPaymentProvider: () => ({
+  getPaymentProviderByName: () => ({
     name: "mock",
     refund: (...args: unknown[]) => refund(...args),
   }),
@@ -171,6 +171,33 @@ describe("POST /api/admin/orders/[orderId]/refund", () => {
       expect.objectContaining({ action: "order.refund" }),
       expect.anything(),
     );
+  });
+
+  it("records a Zelle refund without a gateway call or transaction id", async () => {
+    getOrder.mockResolvedValue(
+      makeOrder({
+        provider: "zelle",
+        transactionId: undefined,
+      }),
+    );
+
+    const { POST } = await import("./route");
+    const response = await POST(
+      new Request("http://localhost/api/admin/orders/ord_refund_1/refund", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      }),
+      { params: Promise.resolve({ orderId: "ord_refund_1" }) },
+    );
+
+    expect(response.status).toBe(200);
+    expect(refund).not.toHaveBeenCalled();
+    expect(updateStatus).toHaveBeenCalledWith(
+      "ord_refund_1",
+      expect.objectContaining({ paymentStatus: "refunded" }),
+    );
+    expect(adjustStock).toHaveBeenCalled();
   });
 
   it("returns provider failure without mutating the order", async () => {

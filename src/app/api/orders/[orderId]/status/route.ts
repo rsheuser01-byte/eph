@@ -47,6 +47,10 @@ export async function GET(request: Request, context: RouteContext) {
       headline: status.headline,
       message: status.message,
       poll: status.poll,
+      ...(typeof status.amountDue === "number"
+        ? { amountDue: status.amountDue }
+        : {}),
+      ...(status.zelle ? { zelle: status.zelle } : {}),
       ...(status.reviewInvitation
         ? { reviewInvitation: status.reviewInvitation }
         : {}),

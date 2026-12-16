@@ -31,15 +31,16 @@ Cart-based checkout with a swappable payment provider (`src/lib/payments`).
 Create `web/.env.local` with:
 
 ```bash
-# Canonical site URL (no trailing slash) — required for Stripe return URLs + SEO
+# Canonical site URL (no trailing slash) — required for emails and absolute links
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
 
-# Payment: "mock" | "mock-hpp" | "stripe"
+# Checkout is always Zelle in code. These env vars are ignored for new checkouts
+# (production may still have PAYMENT_PROVIDER=stripe). Keep Stripe keys so
+# historical card orders can be refunded.
 PAYMENT_PROVIDER=stripe
-# Mirror the provider for the checkout UI (hides on-site card fields for hosted checkout)
 NEXT_PUBLIC_PAYMENT_PROVIDER=stripe
 
-# Stripe (required in production). Prefer a restricted key (rk_) over sk_.
+# Stripe (required in production for refunds of past card orders). Prefer a restricted key (rk_) over sk_.
 # Dashboard: https://dashboard.stripe.com/apikeys
 STRIPE_SECRET_KEY=
 # Webhook signing secret for POST /api/payments/stripe/webhook
@@ -125,7 +126,7 @@ ACTIVEPIECES_ABANDONED_CART_WEBHOOK_URL=
 ACTIVEPIECES_CART_API_SECRET=
 ```
 
-Local/dev without Stripe keys: `PAYMENT_PROVIDER=mock-hpp` (Playwright default). Card fields stay off-site; checkout completes via the mock hosted helper.
+Checkout always uses manual Zelle, including local/E2E. Stripe keys are only needed to refund older card orders.
 
 ### Stripe webhook (production)
 
@@ -150,8 +151,8 @@ Local forwarding (optional): `stripe listen --forward-to localhost:3000/api/paym
 - Set `ORDER_STORE=supabase` plus Supabase env vars for durable orders on Vercel.
 - SQL migrations: [`supabase/migrations/`](./supabase/migrations/).
 - Import local JSON history: `npx tsx scripts/import-orders-json.ts` (with Supabase env set).
-- Admin: `/admin/login` → `/admin/orders` (ship / fulfill / refund / resend emails), `/admin/abandoned-carts`, and `/admin/inventory` (receive / adjust).
-- Inventory: checkout creates **active reservations** (does not decrement on-hand until payment is verified). Available qty = on hand − active reservations. Call `/api/cron/expire-reservations` with `CRON_SECRET` to expire abandoned Stripe Checkout sessions.
+- Admin: `/admin/login` → `/admin/orders` (mark paid / ship / fulfill / cancel / refund / resend emails), `/admin/abandoned-carts`, and `/admin/inventory` (receive / adjust).
+- Inventory: Zelle checkout does **not** reserve or decrement stock. Admin **Mark paid** creates and commits reservations (decrements on-hand). Cancelling an unpaid Zelle order does not touch inventory. Call `/api/cron/expire-reservations` with `CRON_SECRET` to expire leftover Stripe Checkout reservations.
 - Vercel Cron: Hobby allows **once per day** only. `vercel.json` schedules expire-reservations at 06:00 UTC and process-outbox at 07:00 UTC. Upgrade to Pro (or trigger the routes manually) for the original every-15m / every-5m cadence.
 - Legacy RPCs `reserve_stock` / `release_stock` remain for compatibility; new flow uses `create_inventory_reservations` / `commit_inventory_reservations` / `release_inventory_reservations`.
 
@@ -159,8 +160,8 @@ Local forwarding (optional): `stripe listen --forward-to localhost:3000/api/paym
 
 In `NODE_ENV=production` (or `VERCEL_ENV=production`), checkout returns **503** unless:
 
-- `PAYMENT_PROVIDER=stripe` (mock / on-site card capture blocked)
-- `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` + `NEXT_PUBLIC_SITE_URL`
+- Checkout is hardcoded to Zelle (`PAYMENT_PROVIDER` is not required to be stripe)
+- `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` + `NEXT_PUBLIC_SITE_URL` (refunds of past card orders)
 - Supabase URL + service role + `ORDER_STORE=supabase`
 - Resend email config
 - TaxJar (`TAX_PROVIDER=taxjar`, token, origin state/ZIP)
@@ -176,7 +177,7 @@ Probes:
 
 ### Durable paid-order side effects
 
-- Approving payment enqueues an `order.paid` outbox event and **sends the confirmation immediately** (same request). Shipped / refunded / cancelled emails do the same.
+- Placing a Zelle order enqueues `order.placed` and emails Zelle instructions. **Mark paid** enqueues `order.paid` and sends the paid confirmation. Shipped / refunded / cancelled emails do the same immediate-send pattern.
 - `GET/POST /api/cron/process-outbox` (Bearer `CRON_SECRET`) is a retry backup: idempotent `email_deliveries` keys and backoff if the immediate send fails.
 - After max attempts, the event is marked `failed` and the store receives an alert email.
 - Admins can intentionally resend confirmation or shipping emails via `/api/admin/orders/[orderId]/resend-email`.
@@ -185,7 +186,7 @@ Probes:
 
 - Success URL alone never proves payment. `/checkout/success` loads status from the database using `order` + opaque `token`.
 - Pending payments poll `GET /api/orders/[orderId]/status?token=…`.
-- Hosted checkout CTA: **Continue to secure payment**. Failed/cancelled Stripe returns keep the cart and explain no charge was confirmed.
+- Checkout CTA: **Place order**. Confirmation shows the order ID, amount due, and Zelle instructions. Access requires the opaque `token`.
 
 ### Sales tax
 
@@ -213,16 +214,15 @@ Probes:
 ### Testing & CI
 
 - Unit/integration: `npm run test` (Vitest).
-- E2E (mock-hpp): `npm run test:e2e` (Playwright). Starts a local Next server with mock payment/tax/file orders.
+- E2E (Zelle): `npm run test:e2e` (Playwright). Starts a local Next server with mock tax/file orders.
 - GitHub Actions (`.github/workflows/ci.yml`): lint → unit tests → build → Playwright.
 
 ### Payments
 
-- `stripe` (production): redirect to Stripe-hosted Checkout; webhook at `/api/payments/stripe/webhook`.
-- `mock-hpp` (local/E2E): redirect to a local hosted-payment helper.
-- `mock`: on-site card capture for local experiments only (blocked in production).
-- Webhooks require a valid `Stripe-Signature`, retrieve the Checkout Session from Stripe, reconcile amount/currency in integer cents against the stored order, and persist idempotent rows in `payment_events`.
-- Forged, unsigned, or amount/currency-mismatched callbacks cannot approve an order.
-- Refunds: admin **Refund** on an approved order calls Stripe Refunds (or mock). Restocks when fulfillment is still `unfulfilled`.
+- New checkouts always use **Zelle** (manual transfer). Customers never see or select Stripe.
+- Stripe Checkout, webhook (`/api/payments/stripe/webhook`), and refund APIs remain for **past card orders**.
+- Admin **Mark paid** on a pending Zelle order decrements inventory and sends the paid confirmation (idempotent).
+- Admin **Cancel** on an unpaid Zelle order sets cancelled and does not release or decrement inventory.
+- Refunds use `orders.provider`: Stripe orders refund through Stripe; Zelle orders are marked refunded with no API call.
 
 See [TODO.md](./TODO.md) for remaining production tasks. See [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md) for the hardening phase map. See [LAUNCH_READINESS.md](./LAUNCH_READINESS.md) for Phase 10 go-live checklist status (CODE / OPS / BLOCKED) and sign-off.

@@ -116,6 +116,8 @@ export const RATE_LIMITS = {
   /** Generous: Bankful may retry bursts. */
   bankfulIpn: { limit: 120, windowMs: 60_000 },
   adminRefund: { limit: 30, windowMs: 10 * 60_000 },
+  adminPaid: { limit: 30, windowMs: 10 * 60_000 },
+  adminCancel: { limit: 30, windowMs: 10 * 60_000 },
   adminInventory: { limit: 60, windowMs: 10 * 60_000 },
   adminFulfillment: { limit: 60, windowMs: 10 * 60_000 },
   adminPromos: { limit: 60, windowMs: 10 * 60_000 },

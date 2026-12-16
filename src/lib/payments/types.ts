@@ -78,7 +78,7 @@ export type PaymentVerification = {
 
 // Direct/mock providers settle synchronously and return a `result`. A hosted
 // provider (Stripe Checkout / Bankful HPP) returns a `redirect` URL instead.
-// Both satisfy the same checkout contract so the API route never has to change.
+// Manual Zelle returns `awaiting_payment` with no redirect and no charge.
 export type CheckoutOutcome =
   | {
       kind: "result";
@@ -87,7 +87,8 @@ export type CheckoutOutcome =
       transactionId?: string;
       message?: string;
     }
-  | { kind: "redirect"; url: string; transactionId?: string };
+  | { kind: "redirect"; url: string; transactionId?: string }
+  | { kind: "awaiting_payment"; orderId: string };
 
 export interface PaymentProvider {
   readonly name: string;

@@ -10,6 +10,7 @@ import {
 import { processOutbox } from "./processOutbox";
 import {
   ORDER_PAID_EVENT,
+  ORDER_PLACED_EVENT,
   ORDER_SHIPPED_EVENT,
   ORDER_REFUNDED_EVENT,
   ORDER_CANCELLED_EVENT,
@@ -62,6 +63,53 @@ describe("processOutbox", () => {
     if (dir) {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it("sends Zelle instructions to the customer for order.placed and not the paid confirmation", async () => {
+    dir = await mkdtemp(join(tmpdir(), "eph-outbox-"));
+    const outbox = createFileOutboxStore(join(dir, "outbox.json"));
+    const deliveries = createFileEmailDeliveryStore(join(dir, "email.json"));
+    const send = vi.fn().mockResolvedValue(undefined);
+    const order: OrderRecord = {
+      ...makeOrder("ord_placed_1"),
+      provider: "zelle",
+      status: "pending",
+      paymentStatus: "pending",
+    };
+
+    await outbox.enqueue({
+      eventType: ORDER_PLACED_EVENT,
+      aggregateId: order.orderId,
+      payload: { orderId: order.orderId },
+    });
+
+    const result = await processOutbox({
+      outbox,
+      emailDeliveries: deliveries,
+      orderStore: {
+        name: "memory",
+        async get() {
+          return order;
+        },
+        async save() {},
+        async list() {
+          return [order];
+        },
+      },
+      send,
+    });
+
+    expect(result.completed).toBe(1);
+    expect(send).toHaveBeenCalledTimes(1);
+    const message = send.mock.calls[0]?.[0] as {
+      to: string;
+      subject: string;
+      text: string;
+    };
+    expect(message.to).toBe("ada@example.com");
+    expect(message.subject).toContain("order received");
+    expect(message.text).toContain("502-295-5792");
+    expect(message.text).not.toContain("Payment was approved");
   });
 
   it("sends customer email and store emails to both recipients for order.paid", async () => {

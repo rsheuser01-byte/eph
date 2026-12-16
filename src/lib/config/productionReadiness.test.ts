@@ -79,24 +79,22 @@ describe("productionReadiness", () => {
     ).toBe(true);
   });
 
-  it("fails closed when payment provider is mock in production", () => {
-    stubProductionEnv({ PAYMENT_PROVIDER: "mock" });
-    const result = assessProductionConfig();
-    expect(result.ok).toBe(false);
-    expect(
-      result.issues.some(
-        (i) => i.key === "PAYMENT_PROVIDER" && i.severity === "error",
-      ),
-    ).toBe(true);
-  });
+  it("does not require PAYMENT_PROVIDER=stripe in production", () => {
+    stubProductionEnv({ PAYMENT_PROVIDER: "stripe" });
+    expect(assessProductionConfig().ok).toBe(true);
 
-  it("fails closed when Bankful HPP is configured in production", async () => {
-    stubProductionEnv({ PAYMENT_PROVIDER: "bankful-hpp" });
+    stubProductionEnv({
+      PAYMENT_PROVIDER: "mock",
+      NEXT_PUBLIC_PAYMENT_PROVIDER: "bankful-hpp",
+    });
     const result = assessProductionConfig();
-    expect(result.ok).toBe(false);
+    expect(result.ok).toBe(true);
     expect(
       result.issues.some((i) => i.key === "PAYMENT_PROVIDER"),
-    ).toBe(true);
+    ).toBe(false);
+    expect(
+      result.issues.some((i) => i.key === "NEXT_PUBLIC_PAYMENT_PROVIDER"),
+    ).toBe(false);
   });
 
   it("fails closed when Supabase inventory is not configured", () => {

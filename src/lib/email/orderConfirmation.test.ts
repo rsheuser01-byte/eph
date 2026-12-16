@@ -4,6 +4,7 @@ import type { OrderEmailData } from "./orderConfirmation";
 import {
   buildCustomerConfirmation,
   buildStoreNotification,
+  buildZellePlacementEmail,
 } from "./orderConfirmation";
 
 afterEach(() => {
@@ -81,6 +82,25 @@ describe("buildCustomerConfirmation", () => {
     });
     expect(message.html).not.toContain("<script>");
     expect(message.html).toContain("&lt;script&gt;");
+  });
+});
+
+describe("buildZellePlacementEmail", () => {
+  it("includes the order ID, amount due, and exact Zelle instructions", () => {
+    const message = buildZellePlacementEmail(data);
+    expect(message.to).toBe("[email protected]");
+    expect(message.subject).toContain("order received");
+    expect(message.subject).toContain("EPH-TEST-1");
+    expect(message.text).toContain("EPH-TEST-1");
+    expect(message.text).toContain("502-295-5792");
+    expect(message.text).toContain(
+      "Send payment by Zelle to 502-295-5792 and put your order ID in the memo/payment reference. We'll ship once the funds have cleared.",
+    );
+    expect(message.text).toContain("Open your banking app and choose Zelle.");
+    expect(message.text).toContain("$151.98");
+    expect(message.html).toContain("502-295-5792");
+    expect(message.html).toContain("EPH-TEST-1");
+    expect(message.html).not.toContain("Payment was approved");
   });
 });
 

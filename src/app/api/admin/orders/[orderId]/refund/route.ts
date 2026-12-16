@@ -3,7 +3,7 @@ import { assertAdminApiSession } from "@/lib/admin/auth";
 import { adjustStock, stockItemsFromOrder } from "@/lib/inventory";
 import { enqueueOrderRefunded } from "@/lib/outbox/enqueue";
 import { getOrderStore } from "@/lib/orders";
-import { getPaymentProvider } from "@/lib/payments";
+import { getPaymentProviderByName } from "@/lib/payments";
 import { writeAuditLog } from "@/lib/security/audit";
 import {
   RATE_LIMITS,
@@ -46,7 +46,8 @@ export async function POST(
   if (!order) {
     return NextResponse.json({ error: "Order not found." }, { status: 404 });
   }
-  if (!order.transactionId) {
+  const isZelle = order.provider === "zelle";
+  if (!isZelle && !order.transactionId) {
     return NextResponse.json(
       { error: "Order has no payment transaction id." },
       { status: 400 },
@@ -72,26 +73,28 @@ export async function POST(
     return NextResponse.json({ error: "Nothing left to refund." }, { status: 400 });
   }
 
-  const provider = getPaymentProvider();
-  if (!provider.refund) {
-    return NextResponse.json(
-      { error: "Current payment provider does not support refunds." },
-      { status: 501 },
-    );
-  }
+  if (!isZelle) {
+    const provider = getPaymentProviderByName(order.provider);
+    if (!provider.refund) {
+      return NextResponse.json(
+        { error: "This order's payment provider does not support refunds." },
+        { status: 501 },
+      );
+    }
 
-  const outcome = await provider.refund({
-    orderId: order.orderId,
-    transactionId: order.transactionId,
-    amount,
-    currency: order.currency,
-  });
+    const outcome = await provider.refund({
+      orderId: order.orderId,
+      transactionId: order.transactionId ?? "",
+      amount,
+      currency: order.currency,
+    });
 
-  if (!outcome.ok) {
-    return NextResponse.json(
-      { error: outcome.message ?? "Refund failed." },
-      { status: 402 },
-    );
+    if (!outcome.ok) {
+      return NextResponse.json(
+        { error: outcome.message ?? "Refund failed." },
+        { status: 402 },
+      );
+    }
   }
 
   const refundedAmount = order.refundedAmount + amount;

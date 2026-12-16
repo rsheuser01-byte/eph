@@ -11,11 +11,15 @@ import {
   type OrderRecord,
 } from "@/lib/orders";
 import {
-  getPaymentProvider,
+  getStockBySku,
+  isInventoryEnabled,
+  stockItemsFromOrder,
+} from "@/lib/inventory";
+import {
+  getCheckoutPaymentProvider,
   paymentProviderRequiresCard,
 } from "@/lib/payments";
 import type { BillingInfo, CardInput } from "@/lib/payments/types";
-import { stockItemsFromOrder } from "@/lib/inventory";
 import {
   commitReservations,
   createReservations,
@@ -27,7 +31,7 @@ import {
   assertProductionCheckoutReady,
   publicCheckoutUnavailableMessage,
 } from "@/lib/config/productionReadiness";
-import { enqueueOrderPaid } from "@/lib/outbox/enqueue";
+import { enqueueOrderPaid, enqueueOrderPlaced } from "@/lib/outbox/enqueue";
 import { generateLookupToken } from "@/lib/orders/publicStatus";
 import { parseCartLineInputs } from "@/lib/abandonedCart/parseRequest";
 import { readCartSessionToken } from "@/lib/abandonedCart/cookie";
@@ -263,8 +267,9 @@ export async function POST(request: Request) {
   const totals = orderTotals(order.subtotal, taxQuote.amount, discount);
   const orderId = generateOrderId();
   const lookupToken = generateLookupToken();
-  const provider = getPaymentProvider();
+  const provider = getCheckoutPaymentProvider();
   const stockItems = stockItemsFromOrder(order.items);
+  const isZelle = provider.name === "zelle";
   let reserved = false;
   const expiresAt = reservationExpiresAt();
 
@@ -296,7 +301,7 @@ export async function POST(request: Request) {
         total: totals.total,
         currency: "USD",
         customer: billing,
-        reservationExpiresAt: expiresAt.toISOString(),
+        ...(isZelle ? {} : { reservationExpiresAt: expiresAt.toISOString() }),
         lookupToken,
         taxProvider: taxQuote.provider,
         taxQuoteId: taxQuote.quoteId,
@@ -318,32 +323,58 @@ export async function POST(request: Request) {
       });
     }
 
-    try {
-      await createReservations(stockItems, orderId, expiresAt);
-      reserved = true;
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Insufficient stock.";
-      const skuMatch = message.match(/Insufficient stock for ([A-Za-z0-9._-]+)/i);
-      const bogoMessage =
-        isBogoEnabled() && /insufficient stock/i.test(message)
-          ? bogoInsufficientStockMessage(skuMatch?.[1])
-          : message;
-      return NextResponse.json({ error: bogoMessage }, { status: 409 });
+    if (isZelle) {
+      if (isInventoryEnabled()) {
+        for (const item of stockItems) {
+          const available = await getStockBySku(item.sku);
+          if (available !== null && available < item.qty) {
+            const bogoMessage = isBogoEnabled()
+              ? bogoInsufficientStockMessage(item.sku)
+              : `Insufficient stock for ${item.sku}.`;
+            return NextResponse.json({ error: bogoMessage }, { status: 409 });
+          }
+        }
+      }
+    } else {
+      try {
+        await createReservations(stockItems, orderId, expiresAt);
+        reserved = true;
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Insufficient stock.";
+        const skuMatch = message.match(/Insufficient stock for ([A-Za-z0-9._-]+)/i);
+        const bogoMessage =
+          isBogoEnabled() && /insufficient stock/i.test(message)
+            ? bogoInsufficientStockMessage(skuMatch?.[1])
+            : message;
+        return NextResponse.json({ error: bogoMessage }, { status: 409 });
+      }
     }
 
     const outcome = await provider.beginCheckout({
       orderId,
-      amount:
-        taxQuote.provider === "stripe"
-          ? orderTotals(order.subtotal, 0, discount).total
-          : totals.total,
+      amount: totals.total,
       currency: "USD",
       billing,
       card,
       items: order.items,
       lookupToken,
     });
+
+    if (outcome.kind === "awaiting_payment") {
+      try {
+        await enqueueOrderPlaced(orderId);
+      } catch (error) {
+        console.error(`Failed to enqueue order.placed for ${orderId}:`, error);
+      }
+      return NextResponse.json({
+        status: "awaiting_payment",
+        orderId: outcome.orderId,
+        lookupToken,
+        total: totals.total,
+        tax: totals.tax,
+      });
+    }
 
     if (outcome.kind === "redirect") {
       if (outcome.transactionId) {
